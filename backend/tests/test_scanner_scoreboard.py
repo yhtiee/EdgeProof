@@ -1,9 +1,7 @@
-"""Scoreboard (docs/scanner/scoreboard.md): every column rule, releases, the merge, the API and the benchmark comparison. No network."""
+"""Scoreboard (docs/scanner/scoreboard.md): every column rule, releases, the merge, and its output stored with each run. No network."""
 
-import csv
 from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
-from pathlib import Path
 
 import pytest
 from django.core.cache import cache
@@ -20,17 +18,12 @@ from apps.scanner.models import (
     PairScore,
     RawObservation,
     Release,
+    ScoringRun,
 )
 from apps.scanner.reference import BOARD_COLUMNS, BOARD_CONFIG
 from apps.scanner.scoreboard import Cell
 
-BENCHMARK = Path(__file__).parent / "fixtures" / "scoreboard_benchmark_2026-10-23.csv"
 UTC = dt_timezone.utc
-
-
-def bench_rows():
-    with open(BENCHMARK, newline="", encoding="utf-8") as f:
-        return {("XAUUSD" if r["symbol"] == "GOLD" else r["symbol"]): {k: int(v) for k, v in r.items() if k != "symbol"} for r in csv.DictReader(f)}
 
 
 # --- Technical and sentiment columns ------------------------------------------------------------
@@ -133,24 +126,8 @@ def _macro(values: dict[str, dict[str, int]]) -> dict[str, dict[str, Cell]]:
     return out
 
 
-def test_pair_row_rebuilds_the_benchmark_gbpjpy():
-    """GBPJPY = 13 on the benchmark: tech columns as shown, and per-currency macro scores solved from all 29 rows."""
-    b = bench_rows()["GBPJPY"]
-    tech = {c: Cell(b[c]) for c in ("trend", "seasonality", "crowd", "cot")}
-    macro = _macro({
-        "gdp": {"GBP": 1, "JPY": 1}, "mpmi": {"GBP": 1, "JPY": 0}, "spmi": {"GBP": 1, "JPY": -1}, "retail": {"GBP": 1, "JPY": -1},
-        "cconf": {"GBP": 1, "JPY": -1}, "cpi": {"GBP": 1, "JPY": -1}, "ppi": {"GBP": -1, "JPY": 1}, "pce": {"GBP": 0, "JPY": -1},
-        "rates": {"GBP": 1, "JPY": 0}, "unemp": {"GBP": 1, "JPY": -1},
-    })
-    row = scoreboard.pair_row("GBP", "JPY", tech, macro)
-    assert {c: row["columns"][c]["score"] for c in BOARD_COLUMNS} == {c: b[c] for c in BOARD_COLUMNS}
-    assert row["score"] == 13 and row["label"] == "very_bullish"
-
-
-def test_benchmark_rows_are_plain_sums_with_fixed_label_cuts():
+def test_board_label_cuts():
     labels = {13: "very_bullish", 7: "very_bullish", 6: "bullish", 4: "bullish", 3: "neutral", -3: "neutral", -4: "bearish", -6: "bearish", -7: "very_bearish"}
-    for sym, r in bench_rows().items():
-        assert sum(r[c] for c in BOARD_COLUMNS) == r["score"], sym
     for score, label in labels.items():
         assert scoreboard.board_label(score) == label
 
@@ -209,17 +186,6 @@ def test_momentum_and_final_bias():
     assert scoreboard.final_bias(None, 6.0) == (6.0, False)
     assert scoreboard.final_bias(-3.0, 4.0) == (0.5, True)  # opposite and both at least ±2: mixed
     assert scoreboard.final_bias(None, None) == (None, False)
-
-
-def test_compare_against_itself_is_perfect():
-    bench = bench_rows()
-    ours = {s: {"columns": {c: {"score": r[c], "status": "ok"} for c in BOARD_COLUMNS}, "score": r["score"],
-                "label": scoreboard.board_label(r["score"])} for s, r in bench.items()}
-    r = scoreboard.compare(ours, bench)
-    assert r["pairs"] == 29 and r["cell_rate"] == 1.0 and r["label_rate"] == 1.0 and r["spearman"] == 1.0
-    assert r["top5_overlap"] == 5 and r["bottom5_overlap"] == 5
-    ours["GBPJPY"]["columns"]["trend"]["score"] = -2
-    assert scoreboard.compare(ours, bench)["columns"]["trend"]["misses"] == ["GBPJPY: -2 vs 2"]
 
 
 # --- Release pipeline (database, network faked) -------------------------------------------------
@@ -283,7 +249,7 @@ def test_surveys_become_change_releases(monkeypatch):
 
 
 @pytest.mark.django_db
-def test_scoreboard_api_end_to_end():
+def test_scoreboard_engine_end_to_end():
     src = DataSource.objects.create(name="test")
     today = timezone.localdate()
 
@@ -312,23 +278,26 @@ def test_scoreboard_api_end_to_end():
     user = User.objects.create_user(email="board@example.com", password="pw-123456789")
     c = APIClient()
     c.force_authenticate(user)
-    body = c.get("/api/v1/scanner/scoreboard").json()
-    assert len(body["rows"]) == 59 and set(body["columns"]) == set(BOARD_COLUMNS)
-    row = next(r for r in body["rows"] if r["symbol"] == "GBPUSD")
-    cols = {k: v["score"] for k, v in row["columns"].items()}
-    assert cols["trend"] == 2 and cols["seasonality"] == 1 and cols["cot"] == 2 and cols["crowd"] == 1
-    assert cols["cpi"] == 2 and cols["nfp"] == -1 and cols["unemp"] == 1 and cols["rates"] == 1  # GBP house view, USD 0
-    assert row["columns"]["mpmi"]["status"] in ("pending", "ok")  # GBP has no free PMI; USD survey not fetched here
-    assert row["score"] == sum(v for v in cols.values() if v is not None) and row["rank"] == 1
-    gold = next(r for r in body["rows"] if r["symbol"] == "XAUUSD")
-    assert gold["columns"]["cpi"]["score"] == 1 and gold["columns"]["nfp"]["score"] == -1  # USD CPI missed, payrolls beat: reversed for gold
+    assert c.get("/api/v1/scanner/scoreboard").status_code == 404  # the tab is retired; the engine's output is stored with each run
+    stored = {p.pair.symbol: p for p in PairScore.objects.filter(run=ScoringRun.objects.latest("finished_at")).select_related("pair")}
+    assert len(stored) == 59
+
+    def cols(sym):
+        return {k: v["score"] for k, v in stored[sym].detail["board"].items()}
+
+    gbpusd = cols("GBPUSD")
+    assert set(gbpusd) == set(BOARD_COLUMNS)
+    assert gbpusd["trend"] == 2 and gbpusd["seasonality"] == 1 and gbpusd["cot"] == 2 and gbpusd["crowd"] == 1
+    assert gbpusd["cpi"] == 2 and gbpusd["nfp"] == -1 and gbpusd["unemp"] == 1 and gbpusd["rates"] == 1  # GBP house view, USD 0
+    assert stored["GBPUSD"].board_score == sum(v for v in gbpusd.values() if v is not None) and stored["GBPUSD"].board_rank == 1
+    assert cols("XAUUSD")["cpi"] == 1 and cols("XAUUSD")["nfp"] == -1  # USD CPI missed, payrolls beat: reversed for gold
     pairs = c.get("/api/v1/scanner/pairs").json()["pairs"]
-    gbpusd = next(p for p in pairs if p["symbol"] == "GBPUSD")
-    assert gbpusd["momentum"] is not None and gbpusd["final_score"] is not None  # five scored macro columns
-    assert PairScore.objects.filter(pair__symbol="XAUUSD").exists()
-    spx = next(r for r in body["rows"] if r["symbol"] == "SPX500")
+    row = next(p for p in pairs if p["symbol"] == "GBPUSD")
+    assert row["momentum"] is not None and row["final_score"] is not None  # five scored macro columns
     # US CPI missed (cooler: good for stocks), payrolls beat, retail sales missed; US-only columns count for a US index.
-    assert spx["columns"]["cpi"]["score"] == 1 and spx["columns"]["nfp"]["score"] == 1 and spx["columns"]["retail"]["score"] == -1
-    dax = next(r for r in body["rows"] if r["symbol"] == "GER40")
-    assert dax["columns"]["nfp"]["status"] == "na" and dax["home"] == "EUR" and dax["market"] == "index"
+    spx = cols("SPX500")
+    assert spx["cpi"] == 1 and spx["nfp"] == 1 and spx["retail"] == -1
+    assert stored["GER40"].detail["board"]["nfp"]["status"] == "na"
+    dax = next(p for p in pairs if p["symbol"] == "GER40")
+    assert dax["home"] == "EUR" and dax["market"] == "index" and dax["direction_label"] is None  # not on the new model yet
     assert "XAU" not in [b["code"] for b in c.get("/api/v1/scanner/currencies").json()["currencies"]]  # gold isn't a currency

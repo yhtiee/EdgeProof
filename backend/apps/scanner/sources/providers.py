@@ -15,7 +15,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from ..reference import ALL_PAIRS, CURRENCIES, INSTRUMENTS, METALS, instrument
-from . import Row, SourceError, get, get_json, get_text, number, parse_period
+from . import Row, SourceError, get, get_json, get_text, number, parse_period, yields
 
 log = logging.getLogger(__name__)
 
@@ -194,11 +194,19 @@ def _fred(path: str, **query) -> dict:
 
 
 def fred_us(start: date) -> list[Row]:
-    """The US 2-year Treasury yield, daily (the scoreboard's rates rule for gold)."""
-    d = _fred("series/observations", series_id="DGS2", observation_start=max(start, timezone.localdate() - timedelta(days=120)).isoformat())
-    out = [Row("yield2y", "USD", date.fromisoformat(o["date"]), number(o["value"]), "D", "dgs2") for o in d["observations"] if number(o["value"]) is not None]
-    if not out:
-        raise SourceError("FRED returned no 2-year yields")
+    """
+    Daily US series: the 2-year Treasury yield (rate expectations, and the scoreboard's rates
+    rule for gold), and the VIX and S&P 500 index (risk mood, docs/scanner/watchlist.md §3.1;
+    the index level, since the SPY price history only starts when indices were added).
+    """
+    out = []
+    for series, factor, name in (("DGS2", "yield2y", "dgs2"), ("VIXCLS", "vix", "vixcls"), ("SP500", "spx", "sp500")):
+        d = _fred("series/observations", series_id=series, observation_start=start.isoformat())
+        rows = [Row(factor, "USD", day, number(o["value"]), "D", name, released=yields.next_day(day))
+                for o in d["observations"] if number(o["value"]) is not None for day in [date.fromisoformat(o["date"])]]
+        if not rows:
+            raise SourceError(f"FRED returned no {series} observations")
+        out += rows
     return out
 
 
@@ -369,6 +377,13 @@ SOURCES = {
     "snb": (snb_cpi, "https://data.snb.ch", True),
     "dbnomics": (dbnomics_japan_cpi, "https://db.nomics.world", True),
     "fred_us": (fred_us, "https://fred.stlouisfed.org", True),
+    # Daily 2-year government yields, one official source each (USD is in fred_us; NZD has none).
+    "ecb": (yields.ecb, "https://data.ecb.europa.eu", True),
+    "boe": (yields.boe, "https://www.bankofengland.co.uk", True),
+    "mof": (yields.mof, "https://www.mof.go.jp", True),
+    "rba": (yields.rba, "https://www.rba.gov.au", True),
+    "boc": (yields.boc, "https://www.bankofcanada.ca", True),
+    "snb_bonds": (yields.snb_bonds, "https://data.snb.ch", True),
     "twelvedata": (twelvedata_prices, "https://twelvedata.com", False),
     "twelvedata_monthly": (twelvedata_monthly, "https://twelvedata.com", False),  # skipped while this month's closes are in
     "myfxbook": (myfxbook_sentiment, "https://www.myfxbook.com", False),
@@ -376,10 +391,11 @@ SOURCES = {
     "calendar": (None, "https://www.forexfactory.com/calendar", False),  # stored by ingest.run_calendar
     "releases": (None, "https://fred.stlouisfed.org", False),  # scoreboard actuals; stored by releases.resolve_all
 }
+YIELD_SOURCES = ["ecb", "boe", "mof", "rba", "boc", "snb_bonds"]
 # Which sources each scheduled job runs (spec "Scheduled jobs").
 JOBS = {
     "fetch_cot": ["cftc"],
-    "fetch_macro": ["bis", "oecd", "eurostat", "fred", "fred_us", "snb", "dbnomics", "releases"],
+    "fetch_macro": ["bis", "oecd", "eurostat", "fred", "fred_us", *YIELD_SOURCES, "snb", "dbnomics", "releases"],
     "fetch_prices": ["twelvedata", "twelvedata_monthly"],
     "fetch_sentiment": ["myfxbook"],
     "fetch_news": ["news", "calendar", "releases"],

@@ -4,14 +4,14 @@ It follows a published retail method so its ranking can be checked against that
 product: 18 whole-number columns summed per pair. Technical and sentiment
 columns are scored per pair; macro columns per currency (−1, 0, +1), then base
 minus quote. The momentum score and the final blend with the regime model are
-here too, and so is the comparison against a benchmark table.
+here too. The Scoreboard tab and its benchmark comparison were retired on 27 Nov 2026
+(docs/scanner/watchlist.md §5); the engine still feeds indices, stocks and coins.
 """
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from .reference import (
-    BOARD_COLUMNS,
     BOARD_LABELS,
     BOARD_MACRO,
     BOARD_TECH,
@@ -295,59 +295,3 @@ def final_bias(regime: float | None, momentum_: float | None, weights: dict = ME
     at = weights.get("mixed_at", 2.0)
     mixed = regime is not None and momentum_ is not None and abs(regime) >= at and abs(momentum_) >= at and _sign(regime) != _sign(momentum_)
     return score, mixed
-
-
-# --- Comparison against a benchmark table ------------------------------------------------------
-
-
-def _spearman(a: list[float], b: list[float]) -> float | None:
-    def ranks(xs):
-        order = sorted(range(len(xs)), key=lambda i: xs[i])
-        r = [0.0] * len(xs)
-        i = 0
-        while i < len(order):
-            j = i
-            while j + 1 < len(order) and xs[order[j + 1]] == xs[order[i]]:
-                j += 1
-            for k in range(i, j + 1):
-                r[order[k]] = (i + j) / 2 + 1
-            i = j + 1
-        return r
-
-    n = len(a)
-    if n < 3:
-        return None
-    ra, rb = ranks(a), ranks(b)
-    ma, mb = sum(ra) / n, sum(rb) / n
-    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
-    va, vb = sum((x - ma) ** 2 for x in ra), sum((y - mb) ** 2 for y in rb)
-    return round(cov / (va * vb) ** 0.5, 3) if va and vb else None
-
-
-def compare(ours: dict[str, dict], bench: dict[str, dict]) -> dict:
-    """
-    How closely our board matches a benchmark: per-column agreement on cells we have data for,
-    label agreement, rank correlation and top/bottom-5 overlap. `ours[sym]` is a pair_row;
-    `bench[sym]` maps each column (and "score") to an int.
-    """
-    syms = sorted(set(ours) & set(bench))
-    columns = {}
-    for c in BOARD_COLUMNS:
-        compared = [s for s in syms if ours[s]["columns"][c]["status"] in ("ok", "na") and ours[s]["columns"][c]["score"] is not None]
-        hits = [s for s in compared if ours[s]["columns"][c]["score"] == bench[s][c]]
-        columns[c] = {"compared": len(compared), "agree": len(hits), "rate": round(len(hits) / len(compared), 3) if compared else None,
-                      "misses": [f"{s}: {ours[s]['columns'][c]['score']} vs {bench[s][c]}" for s in compared if s not in hits]}
-    label_hits = sum(1 for s in syms if ours[s]["label"] == board_label(bench[s]["score"]))
-    our_scores, their_scores = [ours[s]["score"] for s in syms], [bench[s]["score"] for s in syms]
-    top = lambda d, rev: {s for s, _ in sorted(d.items(), key=lambda t: (-t[1] if rev else t[1], t[0]))[:5]}
-    ours_map, bench_map = dict(zip(syms, our_scores)), dict(zip(syms, their_scores))
-    cells = sum(v["compared"] for v in columns.values())
-    return {
-        "pairs": len(syms), "columns": columns,
-        "cell_rate": round(sum(v["agree"] for v in columns.values()) / cells, 3) if cells else None,
-        "label_rate": round(label_hits / len(syms), 3) if syms else None,
-        "spearman": _spearman(our_scores, their_scores),
-        "top5_overlap": len(top(ours_map, True) & top(bench_map, True)),
-        "bottom5_overlap": len(top(ours_map, False) & top(bench_map, False)),
-        "score_diffs": {s: ours_map[s] - bench_map[s] for s in syms},
-    }

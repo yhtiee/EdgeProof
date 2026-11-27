@@ -1,4 +1,4 @@
-import type { BoardRow, CellDetail, CellStatus, Factor, FactorValue, Label, Market, PairRow, Print } from './api'
+import type { Factor, FactorValue, Label, Market, PairRow, Print } from './api'
 
 /** Display helpers for the scanner. Pure, so they're unit-tested. */
 
@@ -107,11 +107,36 @@ export function parseStale(entry: string) {
  * Bias order: Very Bullish at the top down to Very Bearish, highest final score first,
  * so the labels read as bands. Unscored pairs go last.
  */
+/**
+ * The score and label a row ranks by: the watchlist's direction for FX pairs and gold
+ * (docs/scanner/watchlist.md), the older final bias for indices, stocks and coins.
+ */
+export function rowScore(p: Pick<PairRow, 'direction' | 'direction_label' | 'final_score'>): number | null {
+  return p.direction_label ? p.direction : p.final_score
+}
+
+export function rowLabel(p: Pick<PairRow, 'direction_label' | 'final_label'>): Label {
+  return p.direction_label ?? p.final_label
+}
+
 export function sortByBias(pairs: PairRow[]): PairRow[] {
-  return [...pairs].sort(
-    (a, b) =>
-      (a.final_score === null ? 1 : 0) - (b.final_score === null ? 1 : 0) || (b.final_score ?? 0) - (a.final_score ?? 0) || a.symbol.localeCompare(b.symbol),
-  )
+  return [...pairs].sort((a, b) => {
+    const sa = rowScore(a)
+    const sb = rowScore(b)
+    return (sa === null ? 1 : 0) - (sb === null ? 1 : 0) || (sb ?? 0) - (sa ?? 0) || a.symbol.localeCompare(b.symbol)
+  })
+}
+
+/** "Since 12 Nov" for a bias that began this year, with the year otherwise. */
+export function formatSince(iso: string | null | undefined, today = new Date()): string | null {
+  if (!iso) return null
+  const [y, m, d] = iso.split('-').map(Number)
+  return y === today.getFullYear() ? `Since ${d} ${MONTHS[m - 1]}` : `Since ${d} ${MONTHS[m - 1]} ${y}`
+}
+
+/** A release time in the reader's own time zone: "Fri 13:30". */
+export function formatEventTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
 /** The market filter, in menu order. */
@@ -133,9 +158,9 @@ export function filterPairs(pairs: PairRow[], { market = '', label, currency, st
   return pairs.filter(
     (p) =>
       (!market || p.market === market) &&
-      (!label || p.final_label === label) &&
+      (!label || rowLabel(p) === label) &&
       (!currency || p.base === currency || p.quote === currency) &&
-      (!strong || p.final_label === 'very_bullish' || p.final_label === 'very_bearish'),
+      (!strong || rowLabel(p) === 'very_bullish' || rowLabel(p) === 'very_bearish'),
   )
 }
 
@@ -151,45 +176,6 @@ export function instrumentName(symbol: string, name?: string): string {
   if (symbol === 'XAUUSD') return 'Gold'
   const [a, b] = [symbol.slice(0, 3), symbol.slice(3)]
   return symbol.length === 6 && CURRENCY_CODES.has(a) && CURRENCY_CODES.has(b) ? `${a}/${b}` : symbol
-}
-
-/** A whole-number board value: "+2", "−1", "0", or "—" when there's no data. */
-export function formatInt(n: number | null | undefined): string {
-  if (n === null || n === undefined) return '—'
-  return n > 0 ? `+${n}` : n < 0 ? `${MINUS}${Math.abs(n)}` : '0'
-}
-
-/** Why a board cell is empty, in words. */
-export const CELL_STATUS_TEXT: Record<CellStatus, string> = {
-  ok: '',
-  pending: 'Waiting for a release we have a forecast for',
-  none: 'No free source for this data',
-  na: 'US-only data: not part of this pair',
-  stale: 'The latest release is too old to count',
-  missing: 'Not enough data yet',
-}
-
-/** Board filters: market, label, an instrument containing a currency (or gold), on the client. */
-export function filterBoard(rows: BoardRow[], { market = '', label, currency }: RowFilters) {
-  return rows.filter(
-    (r) => (!market || r.market === market) && (!label || r.label === label) && (!currency || r.base === currency || r.quote === currency),
-  )
-}
-
-/** A release in words: "3.5 vs 3.4% forecast" or "20.9 vs 37.8 the month before". */
-export function describeRelease(d: CellDetail | undefined): string {
-  if (!d || d.actual === undefined || d.actual === null) return d?.reason ?? (d?.basis as string | undefined) ?? '—'
-  const actual = compact(d.actual)
-  if (d.forecast !== null && d.forecast !== undefined) return `${actual} vs ${d.forecast_text || compact(d.forecast)} forecast`
-  if (d.previous !== null && d.previous !== undefined) return `${actual} vs ${compact(d.previous)} the time before`
-  return actual
-}
-
-/** 194000 → "194K", 7195000 → "7.20M", 3.5 → "3.5". */
-export function compact(v: number): string {
-  const a = Math.abs(v)
-  const s = a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1e4 ? `${Math.round(a / 1e3)}K` : String(Math.round(a * 1000) / 1000)
-  return v < 0 ? `${MINUS}${s}` : s
 }
 
 /** A close at a sensible precision: 1.08423, 157.230, 6,012.45, 91,234; small coins keep their decimals (0.1834). */

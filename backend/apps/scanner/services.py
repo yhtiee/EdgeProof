@@ -14,7 +14,7 @@ from datetime import timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 
-from . import scoreboard, scoring
+from . import scoreboard, scoring, strength
 from .models import (
     CentralBankOutlook,
     Currency,
@@ -52,6 +52,22 @@ METAL_CODES = {code for code, *_ in METALS}
 SNAPSHOT_WEEKDAY = 5  # Saturday, after Friday's COT release
 
 
+# A stored release date this many days after the period ends is a late first sighting (a series
+# first fetched live long after the fact, which stamps old history with that day), not a real
+# publication date, so the estimated lag applies instead. Swiss 2-year yields really are published
+# a month late (sources/yields.py) and keep their date.
+LATE_SIGHTING_DAYS = {"D": 7, "W": 14, "M": 90, "Q": 150}
+MONTHLY_PUBLISHED = {("yield2y", "CHF")}
+
+
+def _trusted_release(obs: scoring.Obs, factor: str, subject: str) -> scoring.Obs:
+    if obs.released is None or (factor, subject) in MONTHLY_PUBLISHED:
+        return obs
+    if (obs.released - obs.period_end()).days > LATE_SIGHTING_DAYS.get(obs.freq, 90):
+        return scoring.Obs(obs.period, obs.value, obs.freq, None, obs.extra)
+    return obs
+
+
 class Data:
     """Every observation, grouped by (factor, subject) and sorted, with availability dates for fast as-of lookups."""
 
@@ -62,9 +78,8 @@ class Data:
         grouped: dict[tuple[str, str, str], list[scoring.Obs]] = defaultdict(list)
         for o in rows:
             subject = o.currency.code if o.currency_id else o.pair.symbol
-            grouped[(o.factor, subject, o.series)].append(
-                scoring.Obs(o.period_date, o.value, (o.extra or {}).get("freq", "M"), o.released_at, o.extra or {})
-            )
+            obs = scoring.Obs(o.period_date, o.value, (o.extra or {}).get("freq", "M"), o.released_at, o.extra or {})
+            grouped[(o.factor, subject, o.series)].append(_trusted_release(obs, o.factor, subject))
         # If a factor has more than one series for a subject, the freshest one wins.
         for (factor, subject, series), obs in grouped.items():
             last = obs[-1].period
@@ -141,6 +156,7 @@ def compute(as_of: date, data: Data, cfg: dict, *, replay: bool = False) -> dict
         for code, res in factor_results.items()
     }
 
+    strengths = compute_strength(as_of, data, factor_results)
     pairs = {}
     board = compute_board(as_of, data, cfg)
     equity_weights = {f: cfg[f].weight for f in [*EQUITY_FACTORS, "cot"] if f in cfg}
@@ -171,14 +187,58 @@ def compute(as_of: date, data: Data, cfg: dict, *, replay: bool = False) -> dict
             cb, cq = currency_scores[p.base.code][0], currency_scores[p.quote.code][0]
             score, detail = scoring.pair_score(cb, cq, trend, retail)
             detail["agreement"] = scoring.agreement(score, factor_results[p.base.code], factor_results[p.quote.code], trend, retail)
+        # The watchlist's direction (docs/scanner/watchlist.md §3) and its daily-trend filter.
+        direction = None
+        if not is_equity(p.symbol):
+            if p.base.code in METAL_CODES:
+                direction = strength.gold_direction(strengths["USD"]["score"])
+            else:
+                direction = strength.direction(strengths[p.base.code]["score"], strengths[p.quote.code]["score"])
+        daily_trend = scoring.daily_trend([o.value for o in closes]) if closes and (as_of - closes[-1].period).days <= 5 else None
         row = board["pairs"][p.symbol]
         mom = scoreboard.momentum(row)
         final, mixed = scoreboard.final_bias(score, mom, _merge_weights(cfg))
         detail["board"] = row["columns"]
         pairs[p.symbol] = {"pair": p, "score": score, "trend": trend, "retail": retail, "cot": cot, "detail": detail,
                            "close": closes[-1].value if closes else None, "board_score": row["score"], "board_label": row["label"],
-                           "momentum": mom, "final": final, "mixed": mixed}
-    return {"factors": factor_results, "currencies": currency_scores, "pairs": pairs, "currency_objs": currencies, "board": board}
+                           "momentum": mom, "final": final, "mixed": mixed, "direction": direction, "daily_trend": daily_trend}
+    return {"factors": factor_results, "currencies": currency_scores, "pairs": pairs, "currency_objs": currencies, "board": board,
+            "strength": strengths}
+
+
+RISK_MAX_AGE = 5  # days: the S&P 500 and VIX readings behind the risk mood
+
+
+def compute_strength(as_of: date, data: Data, factor_results: dict[str, dict[str, scoring.FactorResult]]) -> dict[str, dict]:
+    """Each currency's strength (strength.py) from what was published by `as_of`."""
+    yields = {}
+    for code in ORDER:
+        obs = data.upto("yield2y", code, as_of)
+        if not obs:  # NZD: no free 2-year yield, so the 3-month interbank rate stands in
+            obs = [scoring.Obs(o.period, o.value, o.freq, o.released, {**o.extra, "proxy": True}) for o in data.upto("rate3m", code, as_of)]
+        yields[code] = obs
+    rates = strength.rate_expectations(yields, as_of)
+    spx, vix = data.upto("spx", "USD", as_of), data.upto("vix", "USD", as_of)
+    fresh = spx and vix and (as_of - spx[-1].period).days <= RISK_MAX_AGE and (as_of - vix[-1].period).days <= RISK_MAX_AGE
+    state = strength.risk_state([o.value for o in spx], [o.value for o in vix]) if fresh else None
+    end = datetime.combine(as_of, time.max, tzinfo=dt_timezone.utc)
+    out = {}
+    for code in ORDER:
+        res = factor_results[code]
+
+        def score(f, res=res):
+            r = res.get(f)
+            return r.score if r is not None and r.score is not None and not r.stale else None
+
+        surp = strength.surprises({ind: data.releases.get((code, ind), []) for ind in strength.MAJOR_RELEASES}, end)
+        factors = {
+            "rates": rates.get(code, {}).get("score"), "inflation": score("inflation"), "labour": score("labour"),
+            "growth": strength.growth_score(score("growth"), score("business")), "risk": strength.risk_score(code, state),
+            "surprises": surp["score"] if surp else None,
+        }
+        s, parts = strength.strength(factors)
+        out[code] = {"score": s, "factors": factors, "parts": parts, "rates": rates.get(code), "surprises": surp, "risk_state": state}
+    return out
 
 
 def _merge_weights(cfg: dict) -> dict:
@@ -275,8 +335,49 @@ def previous_snapshot(as_of: date) -> ScoringRun | None:
     return ScoringRun.objects.filter(is_weekly_snapshot=True, as_of__lt=as_of).order_by("-as_of").first()
 
 
+def _previous_directions(as_of: date, exclude: ScoringRun) -> tuple[dict[str, tuple], dict[str, dict]]:
+    """The latest earlier live run's watchlist labels ({symbol: (label, since, change)}) and currency factor shares."""
+    prev = (ScoringRun.objects.filter(is_replay=False, finished_at__isnull=False, as_of__lte=as_of).exclude(id=exclude.id)
+            .order_by("-as_of", "-finished_at").first())
+    if prev is None:
+        return {}, {}
+    labels = {sym: (label, since, (detail or {}).get("direction_change"))
+              for sym, label, since, detail in PairScore.objects.filter(run=prev).exclude(direction_label="")
+              .values_list("pair__symbol", "direction_label", "direction_since", "detail")}
+    parts = {code: (d or {}).get("parts", {}) for code, d in CurrencyScore.objects.filter(run=prev).values_list("currency__code", "strength_detail")}
+    return labels, parts
+
+
+SINCE_LOOKBACK_DAYS = 60
+
+
+def seed_since(as_of: date, result: dict, data: Data, cfg: dict) -> dict[str, date]:
+    """
+    The first run with watchlist labels has no history to carry "since" from, so walk back day by day
+    (in memory, as the replay would have scored it) to where each pair's current label began.
+    """
+    current = {sym: scoring.label_for(p["direction"]) for sym, p in result["pairs"].items() if p.get("direction") is not None}
+    since = dict.fromkeys(current, as_of)
+    open_ = set(current)
+    day = as_of
+    for _ in range(SINCE_LOOKBACK_DAYS):
+        day -= timedelta(days=1)
+        if not open_:
+            break
+        if day.weekday() >= 5:
+            continue
+        past = compute(day, data, cfg, replay=True)["pairs"]
+        for sym in list(open_):
+            d = past.get(sym, {}).get("direction")
+            if d is not None and scoring.label_for(d) == current[sym]:
+                since[sym] = day
+            else:
+                open_.discard(sym)
+    return since
+
+
 @transaction.atomic
-def save_run(as_of: date, result: dict, *, snapshot: bool, replay: bool, version: int) -> ScoringRun:
+def save_run(as_of: date, result: dict, *, snapshot: bool, replay: bool, version: int, since_seed: dict[str, date] | None = None) -> ScoringRun:
     if snapshot:
         ScoringRun.objects.filter(is_weekly_snapshot=True, as_of=as_of).delete()  # idempotent
     run = ScoringRun.objects.create(started_at=timezone.now(), as_of=as_of, is_weekly_snapshot=snapshot, is_replay=replay, config_version=version)
@@ -284,12 +385,22 @@ def save_run(as_of: date, result: dict, *, snapshot: bool, replay: bool, version
     prev_scores = dict(PairScore.objects.filter(run=prev).values_list("pair__symbol", "score")) if prev else {}
 
     factor_rows, currency_rows, pair_rows = [], [], []
+    strengths = result.get("strength", {})
     for code, res in result["factors"].items():
         ccy = result["currency_objs"][code]
         for f, r in res.items():
             factor_rows.append(FactorScore(run=run, factor=f, currency=ccy, raw_value=r.raw, score=r.score, is_stale=r.stale, detail=r.detail))
         score, used = result["currencies"][code]
-        currency_rows.append(CurrencyScore(run=run, currency=ccy, score=score, label=scoring.label_for(score), factors_used=used))
+        st = strengths.get(code)
+        currency_rows.append(CurrencyScore(
+            run=run, currency=ccy, score=score, label=scoring.label_for(score), factors_used=used,
+            strength=st["score"] if st else None,
+            strength_detail={k: st[k] for k in ("factors", "parts", "rates", "surprises", "risk_state")} if st else None,
+        ))
+    # The watchlist (docs/scanner/watchlist.md §4): ranks, how long each label has held, and what changed when it flipped.
+    watch = {sym: i + 1 for i, sym in enumerate(strength.pick_watchlist({sym: p.get("direction") for sym, p in result["pairs"].items()}))}
+    prev_labels, prev_parts = ({}, {}) if replay else _previous_directions(as_of, run)
+    now_parts = {code: st["parts"] for code, st in strengths.items()}
     changes = {}
     for sym, p in result["pairs"].items():
         before = prev_scores.get(sym)
@@ -307,6 +418,20 @@ def save_run(as_of: date, result: dict, *, snapshot: bool, replay: bool, version
                 continue
             factor_rows.append(FactorScore(run=run, factor=r.factor, pair=p["pair"], raw_value=r.raw, score=r.score, is_stale=r.stale, detail=r.detail))
         prev_board = before_board.get(sym)
+        direction = p.get("direction")
+        dlabel = scoring.label_for(direction) if direction is not None else ("" if is_equity(sym) else "insufficient")
+        since, change = None, None
+        if dlabel not in ("", "insufficient") and not replay:
+            before = prev_labels.get(sym)
+            if before and before[0] == dlabel:
+                since, change = before[1] or (since_seed or {}).get(sym), before[2]
+            elif before:
+                since = as_of
+                change = {"from": before[0], "on": as_of.isoformat(), "text": strength.what_changed(sym, now_parts, prev_parts)}
+            else:
+                since = (since_seed or {}).get(sym)
+        if change:
+            p["detail"]["direction_change"] = change
         pair_rows.append(PairScore(
             run=run, pair=p["pair"], score=p["score"], label=scoring.label_for(p["score"]), rank=ranks.get(sym),
             change_wow=changes[sym], close=p["close"], detail=p["detail"],
@@ -314,6 +439,7 @@ def save_run(as_of: date, result: dict, *, snapshot: bool, replay: bool, version
             change_1d=p["board_score"] - prev_board if prev_board is not None and p["board_score"] is not None else None,
             momentum=p["momentum"], final_score=p["final"], final_label=scoring.label_for(p["final"]), final_rank=final_ranks.get(sym),
             mixed=p["mixed"],
+            direction=direction, direction_label=dlabel, direction_since=since, daily_trend=p.get("daily_trend"), watch_rank=watch.get(sym),
         ))
     for code, cells in result["board"]["currencies"].items():
         ccy = result["currency_objs"][code]
@@ -339,7 +465,11 @@ def run_scoring(as_of: date | None = None, *, snapshot: bool | None = None) -> S
     as_of = as_of or timezone.localdate()
     snapshot = as_of.weekday() == SNAPSHOT_WEEKDAY if snapshot is None else snapshot
     version, cfg = config()
-    run = save_run(as_of, compute(as_of, Data(), cfg), snapshot=snapshot, replay=False, version=version)
+    data = Data()
+    result = compute(as_of, data, cfg)
+    has_history = PairScore.objects.filter(run__is_replay=False, run__as_of__lte=as_of).exclude(direction_label="").exists()
+    seed = None if has_history else seed_since(as_of, result, data, cfg)
+    run = save_run(as_of, result, snapshot=snapshot, replay=False, version=version, since_seed=seed)
     # Live (non-snapshot) runs only feed the current view; keep a week of them.
     ScoringRun.objects.filter(is_weekly_snapshot=False, as_of__lt=as_of - timedelta(days=7)).delete()
     return run

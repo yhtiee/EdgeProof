@@ -5,11 +5,13 @@ Scanner API (spec "API endpoints", read-only). Signed-in users only, no gate
 
 import json
 import threading
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import permissions, serializers
 from rest_framework.decorators import (
     api_view,
@@ -28,10 +30,11 @@ from apps.ai.views import EventStreamRenderer, ai_settings
 from apps.core.models import Job
 from apps.core.views import verify_sweep_signature
 
-from . import evidence, explain, ingest, services
+from . import backtest, evidence, explain, ingest, services
 from .evidence import SOURCE_LABEL
 from .health import health
 from .models import (
+    CalendarEvent,
     CurrencyScore,
     DataSource,
     Explanation,
@@ -42,9 +45,6 @@ from .models import (
     ScoringRun,
 )
 from .reference import (
-    BOARD_MACRO,
-    BOARD_TECH,
-    BOARD_TEXT,
     CALENDAR_LINK,
     CURRENCIES,
     DISCLAIMER,
@@ -56,11 +56,11 @@ from .reference import (
     FACTORS_PAIR,
     LABEL_TEXT,
     MARKETS,
-    MERGE,
     ORDER,
     instrument,
     is_equity,
 )
+from .scoring import label_for
 from .sources.providers import JOBS
 
 
@@ -72,7 +72,7 @@ def latest_run() -> ScoringRun:
 
 
 # Bump when a response's shape or wording changes, so cached copies built by older code are ignored.
-CACHE_VERSION = 4
+CACHE_VERSION = 6
 
 
 def cached(request, run: ScoringRun, build):
@@ -115,6 +115,66 @@ def _stale_for(ident: dict, stale: list[str]) -> list[str]:
     return sorted(out)
 
 
+# --- The watchlist (docs/scanner/watchlist.md §4) ----------------------------------------------
+
+EVENT_HOURS = 48  # a hold of up to two days
+CROWDED_HIGH, CROWDED_LOW = 90, 10  # COT: net position percentile against the last 52 weeks
+TREND_TEXT = {1: "Trend agrees", 0: "Trend unclear", -1: "Price against the bias: wait for the break and retest"}
+
+
+def _legs(row: dict) -> list[str]:
+    """The currencies a row trades: both sides of a pair; the dollar for gold (it has no economy of its own)."""
+    if row["market"] == "metal":
+        return ["USD"]
+    return [c for c in (row["base"], row["quote"]) if c] if row["market"] == "forex" else []
+
+
+def _watch_fields(p: PairScore) -> dict:
+    """The watchlist reading of one row; empty for indices, stocks and coins (their scoring hasn't moved over yet)."""
+    if not p.direction_label:
+        return {"direction": None, "direction_label": None}
+    trend = p.daily_trend
+    if trend is not None and p.direction:  # the trend's sign relative to the bias
+        trend = trend * (1 if p.direction > 0 else -1)
+    leaning = p.direction_label not in ("neutral", "insufficient")
+    return {
+        "direction": p.direction, "direction_label": p.direction_label, "direction_label_text": LABEL_TEXT.get(p.direction_label, ""),
+        "direction_since": p.direction_since.isoformat() if p.direction_since else None,
+        "direction_change": (p.detail or {}).get("direction_change"), "watch_rank": p.watch_rank,
+        "trend": trend if leaning else None, "trend_text": TREND_TEXT.get(trend) if leaning and trend is not None else None,
+    }
+
+
+def _crowded(run: ScoringRun) -> dict[str, str]:
+    """Currencies whose speculator positioning is at a 52-week extreme: a warning, not part of the score."""
+    out = {}
+    for code, detail in FactorScore.objects.filter(run=run, factor="cot", currency__code__in=ORDER).values_list("currency__code", "detail"):
+        pct = (detail or {}).get("percentile")
+        if pct is None:
+            continue
+        side = "highest" if pct >= CROWDED_HIGH else "lowest" if pct <= CROWDED_LOW else None
+        if side:
+            out[code] = (f"Speculators' {code} position is near its {side} in a year ({pct:.0f}th percentile). "
+                         "A crowded trade can unwind fast.")
+    return out
+
+
+def _events_ahead(codes: set[str]) -> dict[str, list[dict]]:
+    """High-impact releases for these currencies in the next 48 hours (Forex Factory calendar), by currency."""
+    now = timezone.now()
+    out: dict[str, list[dict]] = {c: [] for c in codes}
+    qs = CalendarEvent.objects.filter(currency__code__in=codes, impact="High", at__gte=now, at__lte=now + timedelta(hours=EVENT_HOURS))
+    for e in qs.select_related("currency").order_by("at"):
+        out[e.currency.code].append({"currency": e.currency.code, "title": e.title, "at": e.at.isoformat(),
+                                     "forecast": e.forecast, "previous": e.previous})
+    return out
+
+
+def _rank_score(row: dict) -> float | None:
+    """FX and gold rank by the watchlist's direction; indices, stocks and coins still by their final bias."""
+    return row["direction"] if row.get("direction_label") else row["final_score"]
+
+
 class PairsView(APIView):
     """GET /scanner/pairs?market=&label=&currency=&strong=1: every instrument from the latest run, ranked."""
 
@@ -124,6 +184,7 @@ class PairsView(APIView):
         def build():
             rows = PairScore.objects.filter(run=run).select_related("pair__base", "pair__quote")
             stale = (run.notes or {}).get("stale", [])
+            crowded = _crowded(run)
             out = []
             for p in rows:
                 ident = _identity(p.pair)
@@ -136,14 +197,21 @@ class PairsView(APIView):
                     "final_score": p.final_score if p.final_label else p.score,
                     "final_label": p.final_label or p.label, "final_rank": p.final_rank if p.final_label else None,
                     "momentum": p.momentum, "mixed": p.mixed, "board_score": p.board_score,
+                    **_watch_fields(p),
                 })
-            out.sort(key=lambda r: (r["final_score"] is None, -(r["final_score"] or 0), r["symbol"]))
+                out[-1]["crowded"] = [crowded[c] for c in _legs(out[-1]) if c in crowded]
+            out.sort(key=lambda r: (_rank_score(r) is None, -(_rank_score(r) or 0), r["symbol"]))
             return {**run_meta(run), "pairs": out, "markets": MARKETS}
 
         response = cached(request, run, build)
+        # Releases ahead change by the hour, so they're added after the cache.
+        events = _events_ahead({c for p in response.data["pairs"] for c in _legs(p)})
+        all_pairs = [{**p, "events": sorted((e for c in _legs(p) for e in events.get(c, [])), key=lambda e: e["at"])}
+                     for p in response.data["pairs"]]
+        watchlist = sorted((p for p in all_pairs if p.get("watch_rank")), key=lambda p: p["watch_rank"])
         label, currency, strong = request.query_params.get("label"), request.query_params.get("currency", "").upper(), request.query_params.get("strong")
         market = request.query_params.get("market")
-        pairs = response.data["pairs"]
+        pairs = all_pairs
         if market:
             pairs = [p for p in pairs if p["market"] == market]
         if label:
@@ -152,15 +220,20 @@ class PairsView(APIView):
             pairs = [p for p in pairs if currency in (p["base"], p["quote"])]
         if strong in ("1", "true"):
             pairs = [p for p in pairs if p["label"] in ("very_bullish", "very_bearish")]
-        return Response({**response.data, "pairs": pairs})
+        return Response({**response.data, "pairs": pairs, "watchlist": watchlist, "event_hours": EVENT_HOURS})
 
 
 def _currency_block(run: ScoringRun, code: str, sources: dict) -> dict:
     cs = CurrencyScore.objects.select_related("currency").get(run=run, currency__code=code)
     factors = FactorScore.objects.filter(run=run, currency__code=code).exclude(factor__startswith="m_")  # scoreboard cells are served separately
+    st = cs.strength_detail or {}
     return {
         "code": code, "name": cs.currency.name, "central_bank": cs.currency.central_bank, "score": cs.score, **_label(cs.label),
         "factors_used": cs.factors_used,
+        # Currency strength (strength.py): the same scores the Markets tab and the watchlist rank by.
+        "strength": cs.strength, "strength_label": label_for(cs.strength) if cs.strength_detail is not None else None,
+        "strength_factors": st.get("factors"), "strength_parts": st.get("parts"), "rate_inputs": st.get("rates"),
+        "surprises": st.get("surprises"), "risk_state": st.get("risk_state"),
         "factors": {f.factor: {"score": f.score, "raw": f.raw_value, "stale": f.is_stale, "detail": f.detail,
                                "source": SOURCE_LABEL.get(sources.get((f.factor, code), ""), "")} for f in factors},
     }
@@ -183,10 +256,25 @@ class CurrenciesView(APIView):
             sources = _sources()
             codes = list(CurrencyScore.objects.filter(run=run, currency__code__in=ORDER).values_list("currency__code", flat=True))  # gold isn't a currency
             blocks = [_currency_block(run, c, sources) for c in codes]
-            blocks.sort(key=lambda b: (b["score"] is None, -(b["score"] or 0)))
-            return {**run_meta(run), "currencies": blocks, "factor_text": _factor_text()}
+            key = "strength" if any(b["strength_label"] for b in blocks) else "score"  # runs from before the watchlist have no strength
+            blocks.sort(key=lambda b: (b[key] is None, -(b[key] or 0)))
+            return {**run_meta(run), "currencies": blocks, "factor_text": _factor_text(), "strength_text": STRENGTH_TEXT}
 
         return cached(request, run, build)
+
+
+STRENGTH_TEXT = {
+    "rates": {"name": "Rate expectations", "weight": 0.40, "about": (
+        "The 2-year government bond yield: its level against the other currencies, and how it moved over 4 and 8 weeks against "
+        "theirs. It shows where markets think the central bank is heading.")},
+    "inflation": {"name": "Inflation", "weight": 0.20, "about": "Consumer prices against the central bank's target, and their direction."},
+    "labour": {"name": "Jobs", "weight": 0.15, "about": "The change in the unemployment rate over three months."},
+    "growth": {"name": "Growth", "weight": 0.15, "about": "GDP growth and business confidence together."},
+    "surprises": {"name": "Recent surprises", "weight": 0.15, "about": (
+        "Major releases (CPI, jobs, GDP, retail sales, rate decisions) against forecast over the last two weeks, fading to zero.")},
+    "risk": {"name": "Risk mood", "weight": 0.0, "about": (
+        "Risk-on or risk-off, for the yen, franc and commodity currencies. Shown only: it didn't improve the backtest.")},
+}
 
 
 def _factor_text() -> dict:
@@ -210,6 +298,36 @@ def _summary(sym: str, ps: PairScore, base: dict, quote: dict, trend: dict, reta
         parts.append(f"The biggest contributions come from {driver_text}.")
     if retail.get("raw") is not None:
         parts.append(f"{retail['raw']:.0f}% of retail traders are long, read contrarian.")
+    return " ".join(parts)
+
+
+def _strength_effects(sym: str, base: dict, quote: dict) -> dict[str, float]:
+    """Each strength factor's effect on the pair's direction: (base share − quote share) / 2; gold is the dollar reversed."""
+    if sym.startswith("XAU"):
+        usd = quote.get("strength_parts") or {}
+        return {f: round(-v / 2, 2) for f, v in usd.items()}
+    pb, pq = base.get("strength_parts") or {}, quote.get("strength_parts") or {}
+    return {f: round((pb.get(f, 0.0) - pq.get(f, 0.0)) / 2, 2) for f in set(pb) | set(pq)}
+
+
+def _direction_summary(sym: str, ps: PairScore, base: dict, quote: dict, effects: dict[str, float]) -> str | None:
+    """The plain-language version of the watchlist reading, for FX pairs and gold."""
+    if not ps.direction_label:
+        return None
+    name = "Gold" if sym.startswith("XAU") else f"{sym[:3]}/{sym[3:]}"
+    if ps.direction is None:
+        missing = [b["code"] for b in (base, quote) if b.get("strength") is None and b["code"] != "XAU"]
+        return f"{name} has no direction today: the {' and '.join(missing)} side has too little fresh data (no rate reading)."
+    parts = [f"{name} is {LABEL_TEXT[ps.direction_label]} at {_signed(ps.direction)}."]
+    if sym.startswith("XAU"):
+        parts.append(f"Gold reads as the dollar reversed: the US dollar's strength is {_signed(quote['strength'])}.")
+    else:
+        parts.append(f"On currency strength the {base['name']} scores {_signed(base['strength'])} and the {quote['name']} {_signed(quote['strength'])}.")
+    top = sorted(((v, f) for f, v in effects.items() if abs(v) >= 0.05), key=lambda t: -abs(t[0]))[:2]
+    if top:
+        parts.append("The biggest differences: " + " and ".join(f"{STRENGTH_TEXT[f]['name'].lower()} ({_signed(v)})" for v, f in top) + ".")
+    if ps.direction_since:
+        parts.append(f"It has read {LABEL_TEXT[ps.direction_label]} since {ps.direction_since.strftime('%d %b').lstrip('0')}.")
     return " ".join(parts)
 
 
@@ -245,8 +363,11 @@ class PairDetailView(APIView):
                 contributions[f] = round(0.7 / weights_used * (cb - cq) / 2, 2) if ps.score is not None else None
             for f in ("trend", "retail"):
                 contributions[f] = (detail.get("contributions") or {}).get(f)
+            effects = _strength_effects(pair.symbol, base, quote)
             return {
-                **run_meta(run), **_identity(pair), "score": ps.score, **_label(ps.label), "rank": ps.rank, "rank_of": _ranked(run),
+                **run_meta(run), **_identity(pair), **_watch_fields(ps), "strength_text": STRENGTH_TEXT, "strength_effects": effects,
+                "direction_summary": _direction_summary(pair.symbol, ps, base, quote, effects),
+                "score": ps.score, **_label(ps.label), "rank": ps.rank, "rank_of": _ranked(run),
                 "change_wow": ps.change_wow,
                 "agreement": detail.get("agreement"), "components": detail.get("components"), "base": base, "quote": quote,
                 "pair_factors": pf, "contributions": contributions, "factor_text": _factor_text(),
@@ -300,31 +421,6 @@ def _instrument_detail(run: ScoringRun, pair: Pair, ps: PairScore, sources: dict
     }
 
 
-class ScoreboardView(APIView):
-    """GET /scanner/scoreboard: the 18-column board for every instrument, most bullish first (docs/scanner/scoreboard.md)."""
-
-    def get(self, request):
-        run = latest_run()
-
-        def build():
-            rows = []
-            for p in PairScore.objects.filter(run=run).select_related("pair__base", "pair__quote"):
-                rows.append({
-                    **_identity(p.pair), "score": p.board_score, **_label(p.board_label or "insufficient"),
-                    "rank": p.board_rank, "change_1d": p.change_1d, "columns": (p.detail or {}).get("board", {}),
-                    "final_score": p.final_score, "final_label": p.final_label or "insufficient", "regime": p.score,
-                    "momentum": p.momentum, "mixed": p.mixed,
-                })
-            rows.sort(key=lambda r: (r["rank"] is None, r["rank"] or 0))
-            if all(r["score"] is None for r in rows):
-                rows = []  # a run from before the scoreboard: the page says it appears after the next run
-            return {**run_meta(run), "rows": rows, "groups": {"tech": BOARD_TECH, "macro": BOARD_MACRO},
-                    "columns": {c: {"short": t[0], "name": t[1], "about": t[2]} for c, t in BOARD_TEXT.items()},
-                    "merge": MERGE, "markets": MARKETS, "calendar_link": {"label": CALENDAR_LINK[0], "url": CALENDAR_LINK[1]}}
-
-        return cached(request, run, build)
-
-
 class PairHistoryView(APIView):
     """GET /scanner/pairs/{symbol}/history?weeks=52|all: weekly snapshot scores and closes."""
 
@@ -350,14 +446,15 @@ class StatusView(APIView):
 
 
 class EvidenceView(APIView):
-    """GET /scanner/evidence: how each label did over the following 1, 4 and 12 weeks."""
+    """GET /scanner/evidence: the 1/2/3/5-day backtest of the current model, then how each older label did over 1, 4 and 12 weeks."""
 
     def get(self, request):
         last = ScoringRun.objects.filter(is_weekly_snapshot=True).order_by("-created_at").values_list("id", flat=True).first()
         key = f"scanner:v{CACHE_VERSION}:evidence:{last}"
         data = cache.get(key)
         if data is None:
-            data = {**services.evidence(), "disclaimer": DISCLAIMER}
+            # The backtest on the trader's horizon (docs/scanner/watchlist.md §6) first; the weekly-snapshot record of the older model after it.
+            data = {**services.evidence(), "backtest": backtest.evidence(), "disclaimer": DISCLAIMER}
             cache.set(key, data, 60 * 60 * 12)
         return Response(data)
 

@@ -37,7 +37,34 @@ export type Identity = {
   proxy: string
 }
 
-export type PairRow = Identity & {
+// --- The watchlist (docs/scanner/watchlist.md §4) ----------------------------------------------
+
+/** The currency strength factors (strength.py): rate expectations weigh most; risk mood is shown, not counted. */
+export type StrengthFactor = 'rates' | 'inflation' | 'labour' | 'growth' | 'surprises' | 'risk'
+export const STRENGTH_FACTORS: StrengthFactor[] = ['rates', 'inflation', 'labour', 'growth', 'surprises', 'risk']
+export type StrengthText = Record<StrengthFactor, { name: string; weight: number; about: string }>
+
+/** A high-impact release for either currency within the next 48 hours. */
+export type EventAhead = { currency: string; title: string; at: string; forecast: string; previous: string }
+export type DirectionChange = { from: Label; on: string; text: string | null }
+
+/** The watchlist reading of an FX pair or gold; all null for indices, stocks and coins (still on the older model). */
+export type WatchFields = {
+  direction: number | null
+  direction_label: Label | null
+  direction_label_text?: string
+  direction_since?: string | null
+  direction_change?: DirectionChange | null
+  watch_rank?: number | null
+  /** The daily trend relative to the bias: 1 agrees, 0 unclear, −1 price against it. Null without a lean. */
+  trend?: -1 | 0 | 1 | null
+  trend_text?: string | null
+}
+
+export type PairRow = Identity & WatchFields & {
+  /** COT warnings for either currency: positioning at a 52-week extreme. */
+  crowded: string[]
+  events: EventAhead[]
   score: number | null
   label: Label
   label_text: string
@@ -52,60 +79,6 @@ export type PairRow = Identity & {
   momentum: number | null
   mixed: boolean
   board_score: number | null
-}
-
-// --- Scoreboard (docs/scanner/scoreboard.md) ----------------------------------------------------
-
-export type BoardColumn =
-  | 'trend' | 'seasonality' | 'cot' | 'crowd'
-  | 'gdp' | 'mpmi' | 'spmi' | 'retail' | 'cconf' | 'cpi' | 'ppi' | 'pce' | 'rates' | 'nfp' | 'unemp' | 'claims' | 'adp' | 'jolts'
-
-/** ok: scored · pending: waiting for a release with a forecast · none: no free source · na: US-only data, not this pair · stale · missing */
-export type CellStatus = 'ok' | 'pending' | 'none' | 'na' | 'stale' | 'missing'
-
-export type CellDetail = Record<string, unknown> & {
-  title?: string
-  actual?: number | null
-  forecast?: number | null
-  forecast_text?: string
-  previous?: number | null
-  actual_source?: string
-  at?: string
-  reason?: string
-  basis?: string
-}
-
-export type BoardSide = { score: number | null; status: CellStatus; detail: CellDetail } | null
-
-export type BoardCell = {
-  score: number | null
-  status: CellStatus
-  detail?: CellDetail
-  /** Pairs: each currency's cell. Indices, stocks and coins: the home economy's cell and how it's read (−1 flips it). */
-  sides?: { base?: BoardSide; quote?: BoardSide; home?: BoardSide; sign?: 1 | -1 }
-}
-
-export type BoardRow = Identity & {
-  score: number | null
-  label: Label
-  label_text: string
-  rank: number | null
-  change_1d: number | null
-  columns: Partial<Record<BoardColumn, BoardCell>>
-  final_score: number | null
-  final_label: Label
-  regime: number | null
-  momentum: number | null
-  mixed: boolean
-}
-
-export type Scoreboard = RunMeta & {
-  rows: BoardRow[]
-  groups: { tech: BoardColumn[]; macro: BoardColumn[] }
-  columns: Record<BoardColumn, { short: string; name: string; about: string }>
-  merge: { regime: number; momentum: number; mixed_at: number }
-  markets: Record<Market, string>
-  calendar_link: { label: string; url: string }
 }
 
 export type FactorValue = {
@@ -125,6 +98,24 @@ export type CurrencyBlock = {
   label_text: string
   factors_used: number
   factors: Partial<Record<CurrencyFactor, FactorValue>>
+  /** Currency strength (strength.py): what the Markets tab and the watchlist rank by. Null on runs from before it. */
+  strength: number | null
+  strength_label: Label | null
+  strength_factors: Partial<Record<StrengthFactor, number | null>> | null
+  strength_parts: Partial<Record<StrengthFactor, number>> | null
+  rate_inputs: RateInputs | null
+  risk_state: -1 | 0 | 1 | null
+}
+
+/** The 2-year yield behind rate expectations: its level, its gap to the average, and its 4- and 8-week moves against the average. */
+export type RateInputs = {
+  score: number
+  level: number
+  gap: number
+  changes: Record<string, number>
+  rel_changes: Record<string, number>
+  as_of: string
+  proxy: boolean
 }
 
 export type FactorText = Record<Factor, { name: string; about: string; lesson: string }>
@@ -142,11 +133,15 @@ type DetailCommon = RunMeta & Identity & {
   summary: string
 }
 
-/** An FX pair or gold: both currencies' factors side by side. */
-export type PairDetail = DetailCommon & {
+/** An FX pair or gold: the watchlist reading first, then both currencies' factors side by side. */
+export type PairDetail = DetailCommon & WatchFields & {
   market: 'forex' | 'metal'
   base: CurrencyBlock
   quote: CurrencyBlock
+  strength_text: StrengthText
+  /** Each strength factor's effect on the pair's direction. */
+  strength_effects: Partial<Record<StrengthFactor, number>>
+  direction_summary: string | null
   pair_factors: Partial<Record<PairFactor, FactorValue>>
 }
 
@@ -174,7 +169,27 @@ export const EQUITY_SIGN: Record<Exclude<CurrencyFactor, 'cot'>, 1 | -1> = { rat
 export type HistoryPoint = { as_of: string; score: number | null; label: Label; close: number | null; replay: boolean }
 
 export type EvidenceRow = { n: number; hit_rate: number | null; avg_return_pct: number | null }
+/** One strategy at one horizon in the backtest (docs/scanner/watchlist.md §6). */
+export type BacktestCell = { signals: number; days: number; hit_rate: number | null; avg_move: number | null; ci95: [number, number] | null; independent_days: number }
+export type BacktestPeriod = {
+  from: string
+  to: string
+  days: number
+  results: Record<string, Record<string, BacktestCell>>
+  /** The current model's 3-day hit rate for the signals each currency was part of. */
+  by_currency: Record<string, { signals: number; hit_rate: number }>
+}
+export type Backtest = {
+  run_on: string | null
+  horizons: number[]
+  move_unit: string
+  strategies: Record<string, string>
+  periods: { tune?: BacktestPeriod; held_out?: BacktestPeriod }
+}
+
 export type Evidence = {
+  /** The backtest on the trader's horizon, or null before the first saved run. */
+  backtest: Backtest | null
   snapshots: number
   first: string | null
   last: string | null
@@ -201,18 +216,16 @@ const STALE = 5 * 60_000
 export const usePairs = () =>
   useQuery({
     queryKey: ['scanner', 'pairs'],
-    queryFn: () => api<RunMeta & { pairs: PairRow[]; markets?: Record<Market, string> }>('/scanner/pairs'),
+    queryFn: () =>
+      api<RunMeta & { pairs: PairRow[]; watchlist: PairRow[]; event_hours: number; markets?: Record<Market, string> }>('/scanner/pairs'),
     staleTime: STALE,
     retry: false,
   })
 
-export const useScoreboard = () =>
-  useQuery({ queryKey: ['scanner', 'scoreboard'], queryFn: () => api<Scoreboard>('/scanner/scoreboard'), staleTime: STALE, retry: false })
-
 export const useCurrencies = () =>
   useQuery({
     queryKey: ['scanner', 'currencies'],
-    queryFn: () => api<RunMeta & { currencies: CurrencyBlock[]; factor_text: FactorText }>('/scanner/currencies'),
+    queryFn: () => api<RunMeta & { currencies: CurrencyBlock[]; factor_text: FactorText; strength_text?: StrengthText }>('/scanner/currencies'),
     staleTime: STALE,
     retry: false,
   })

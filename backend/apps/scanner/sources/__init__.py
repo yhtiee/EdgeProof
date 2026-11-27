@@ -32,6 +32,7 @@ class Row:
     freq: str  # D, W, M or Q
     series: str = ""
     extra: dict = field(default_factory=dict)
+    released: date | None = None  # when the source published it, if it says; overrides the first-sighting date and the usual lag
 
 
 def get(url: str, *, timeout: int = 60, headers: dict | None = None, retries: int = 1) -> bytes:

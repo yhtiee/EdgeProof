@@ -1,3 +1,5 @@
+> **Retired, 27 Nov 2026.** The Scoreboard tab, its API (`/scanner/scoreboard`) and the benchmark comparison (`scanner compare` and its fixtures) are gone. It disagreed with the Markets tab, and over 1–5 days it was right 46.5–50.3% of the time (see [watchlist.md](watchlist.md) §6). The engine below stays: its momentum half still feeds the older final bias of indices, stocks and coins, and its beat/miss rule scores the watchlist's recent surprises. Read the rest as history.
+
 # Scoreboard and final bias: build notes
 
 *Founder request, 23 Oct 2026: rebuild a well-known retail scanner's ranking method (benchmark: a screenshot of its board for 23 Oct 2026, kept as `backend/tests/fixtures/scoreboard_benchmark_2026-10-23.csv`) and **add it to our own model** so the two together decide each pair's bias and ranking. We copy the method, not the product: no third-party name, branding or layout.*

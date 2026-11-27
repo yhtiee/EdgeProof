@@ -1,0 +1,1343 @@
+{
+ "periods": {
+  "tune": {
+   "from": "2023-08-01",
+   "to": "2025-06-30",
+   "days": 497,
+   "results": {
+    "markets": {
+     "1": {
+      "signals": 5160,
+      "days": 443,
+      "hit_rate": 0.496,
+      "avg_move": -0.03,
+      "ci95": [
+       0.466,
+       0.517
+      ],
+      "independent_days": 443
+     },
+     "2": {
+      "signals": 5173,
+      "days": 443,
+      "hit_rate": 0.487,
+      "avg_move": -0.07,
+      "ci95": [
+       0.461,
+       0.533
+      ],
+      "independent_days": 222
+     },
+     "3": {
+      "signals": 5182,
+      "days": 443,
+      "hit_rate": 0.487,
+      "avg_move": -0.073,
+      "ci95": [
+       0.427,
+       0.516
+      ],
+      "independent_days": 148
+     },
+     "5": {
+      "signals": 5182,
+      "days": 443,
+      "hit_rate": 0.473,
+      "avg_move": -0.203,
+      "ci95": [
+       0.415,
+       0.533
+      ],
+      "independent_days": 89
+     }
+    },
+    "scoreboard": {
+     "1": {
+      "signals": 2218,
+      "days": 434,
+      "hit_rate": 0.498,
+      "avg_move": 0.007,
+      "ci95": [
+       0.472,
+       0.537
+      ],
+      "independent_days": 434
+     },
+     "2": {
+      "signals": 2219,
+      "days": 432,
+      "hit_rate": 0.502,
+      "avg_move": 0.113,
+      "ci95": [
+       0.459,
+       0.55
+      ],
+      "independent_days": 216
+     },
+     "3": {
+      "signals": 2226,
+      "days": 432,
+      "hit_rate": 0.503,
+      "avg_move": 0.229,
+      "ci95": [
+       0.472,
+       0.588
+      ],
+      "independent_days": 144
+     },
+     "5": {
+      "signals": 2229,
+      "days": 434,
+      "hit_rate": 0.485,
+      "avg_move": 0.216,
+      "ci95": [
+       0.424,
+       0.577
+      ],
+      "independent_days": 87
+     }
+    },
+    "trend_only": {
+     "1": {
+      "signals": 6935,
+      "days": 489,
+      "hit_rate": 0.488,
+      "avg_move": -0.054,
+      "ci95": [
+       0.467,
+       0.512
+      ],
+      "independent_days": 489
+     },
+     "2": {
+      "signals": 6955,
+      "days": 489,
+      "hit_rate": 0.478,
+      "avg_move": -0.099,
+      "ci95": [
+       0.46,
+       0.526
+      ],
+      "independent_days": 245
+     },
+     "3": {
+      "signals": 6964,
+      "days": 489,
+      "hit_rate": 0.482,
+      "avg_move": -0.107,
+      "ci95": [
+       0.449,
+       0.524
+      ],
+      "independent_days": 163
+     },
+     "5": {
+      "signals": 6976,
+      "days": 489,
+      "hit_rate": 0.466,
+      "avg_move": -0.209,
+      "ci95": [
+       0.43,
+       0.531
+      ],
+      "independent_days": 98
+     }
+    },
+    "markets_with_trend": {
+     "1": {
+      "signals": 2889,
+      "days": 391,
+      "hit_rate": 0.486,
+      "avg_move": -0.05,
+      "ci95": [
+       0.449,
+       0.513
+      ],
+      "independent_days": 391
+     },
+     "2": {
+      "signals": 2894,
+      "days": 391,
+      "hit_rate": 0.475,
+      "avg_move": -0.106,
+      "ci95": [
+       0.417,
+       0.507
+      ],
+      "independent_days": 196
+     },
+     "3": {
+      "signals": 2900,
+      "days": 391,
+      "hit_rate": 0.476,
+      "avg_move": -0.117,
+      "ci95": [
+       0.429,
+       0.541
+      ],
+      "independent_days": 131
+     },
+     "5": {
+      "signals": 2902,
+      "days": 391,
+      "hit_rate": 0.454,
+      "avg_move": -0.3,
+      "ci95": [
+       0.42,
+       0.555
+      ],
+      "independent_days": 79
+     }
+    },
+    "watchlist": {
+     "1": {
+      "signals": 1452,
+      "days": 391,
+      "hit_rate": 0.481,
+      "avg_move": -0.067,
+      "ci95": [
+       0.443,
+       0.511
+      ],
+      "independent_days": 391
+     },
+     "2": {
+      "signals": 1455,
+      "days": 391,
+      "hit_rate": 0.478,
+      "avg_move": -0.091,
+      "ci95": [
+       0.422,
+       0.521
+      ],
+      "independent_days": 196
+     },
+     "3": {
+      "signals": 1461,
+      "days": 391,
+      "hit_rate": 0.471,
+      "avg_move": -0.119,
+      "ci95": [
+       0.411,
+       0.533
+      ],
+      "independent_days": 131
+     },
+     "5": {
+      "signals": 1462,
+      "days": 391,
+      "hit_rate": 0.465,
+      "avg_move": -0.24,
+      "ci95": [
+       0.432,
+       0.577
+      ],
+      "independent_days": 79
+     }
+    },
+    "direction": {
+     "1": {
+      "signals": 3474,
+      "days": 468,
+      "hit_rate": 0.509,
+      "avg_move": 0.01,
+      "ci95": [
+       0.486,
+       0.538
+      ],
+      "independent_days": 468
+     },
+     "2": {
+      "signals": 3501,
+      "days": 468,
+      "hit_rate": 0.5,
+      "avg_move": -0.009,
+      "ci95": [
+       0.463,
+       0.538
+      ],
+      "independent_days": 234
+     },
+     "3": {
+      "signals": 3498,
+      "days": 468,
+      "hit_rate": 0.525,
+      "avg_move": 0.023,
+      "ci95": [
+       0.493,
+       0.586
+      ],
+      "independent_days": 156
+     },
+     "5": {
+      "signals": 3499,
+      "days": 468,
+      "hit_rate": 0.508,
+      "avg_move": -0.015,
+      "ci95": [
+       0.483,
+       0.604
+      ],
+      "independent_days": 94
+     }
+    },
+    "direction_with_risk": {
+     "1": {
+      "signals": 3336,
+      "days": 462,
+      "hit_rate": 0.514,
+      "avg_move": 0.008,
+      "ci95": [
+       0.488,
+       0.543
+      ],
+      "independent_days": 462
+     },
+     "2": {
+      "signals": 3363,
+      "days": 462,
+      "hit_rate": 0.505,
+      "avg_move": 0.005,
+      "ci95": [
+       0.484,
+       0.562
+      ],
+      "independent_days": 231
+     },
+     "3": {
+      "signals": 3360,
+      "days": 462,
+      "hit_rate": 0.524,
+      "avg_move": 0.055,
+      "ci95": [
+       0.51,
+       0.605
+      ],
+      "independent_days": 154
+     },
+     "5": {
+      "signals": 3361,
+      "days": 462,
+      "hit_rate": 0.507,
+      "avg_move": -0.0,
+      "ci95": [
+       0.487,
+       0.612
+      ],
+      "independent_days": 93
+     }
+    },
+    "rates_only": {
+     "1": {
+      "signals": 6424,
+      "days": 497,
+      "hit_rate": 0.502,
+      "avg_move": -0.025,
+      "ci95": [
+       0.484,
+       0.525
+      ],
+      "independent_days": 497
+     },
+     "2": {
+      "signals": 6462,
+      "days": 497,
+      "hit_rate": 0.5,
+      "avg_move": -0.044,
+      "ci95": [
+       0.482,
+       0.542
+      ],
+      "independent_days": 249
+     },
+     "3": {
+      "signals": 6466,
+      "days": 497,
+      "hit_rate": 0.512,
+      "avg_move": -0.058,
+      "ci95": [
+       0.475,
+       0.55
+      ],
+      "independent_days": 166
+     },
+     "5": {
+      "signals": 6468,
+      "days": 497,
+      "hit_rate": 0.502,
+      "avg_move": -0.095,
+      "ci95": [
+       0.463,
+       0.56
+      ],
+      "independent_days": 100
+     }
+    },
+    "direction_with_trend": {
+     "1": {
+      "signals": 1633,
+      "days": 387,
+      "hit_rate": 0.491,
+      "avg_move": -0.04,
+      "ci95": [
+       0.453,
+       0.524
+      ],
+      "independent_days": 387
+     },
+     "2": {
+      "signals": 1647,
+      "days": 387,
+      "hit_rate": 0.478,
+      "avg_move": -0.099,
+      "ci95": [
+       0.448,
+       0.552
+      ],
+      "independent_days": 194
+     },
+     "3": {
+      "signals": 1648,
+      "days": 387,
+      "hit_rate": 0.502,
+      "avg_move": -0.086,
+      "ci95": [
+       0.439,
+       0.562
+      ],
+      "independent_days": 129
+     },
+     "5": {
+      "signals": 1647,
+      "days": 387,
+      "hit_rate": 0.476,
+      "avg_move": -0.239,
+      "ci95": [
+       0.389,
+       0.551
+      ],
+      "independent_days": 78
+     }
+    },
+    "new_watchlist": {
+     "1": {
+      "signals": 1096,
+      "days": 387,
+      "hit_rate": 0.484,
+      "avg_move": -0.062,
+      "ci95": [
+       0.449,
+       0.525
+      ],
+      "independent_days": 387
+     },
+     "2": {
+      "signals": 1108,
+      "days": 387,
+      "hit_rate": 0.483,
+      "avg_move": -0.11,
+      "ci95": [
+       0.452,
+       0.564
+      ],
+      "independent_days": 194
+     },
+     "3": {
+      "signals": 1108,
+      "days": 387,
+      "hit_rate": 0.509,
+      "avg_move": -0.135,
+      "ci95": [
+       0.431,
+       0.563
+      ],
+      "independent_days": 129
+     },
+     "5": {
+      "signals": 1109,
+      "days": 387,
+      "hit_rate": 0.483,
+      "avg_move": -0.323,
+      "ci95": [
+       0.384,
+       0.558
+      ],
+      "independent_days": 78
+     }
+    },
+    "new_watchlist_open": {
+     "1": {
+      "signals": 1625,
+      "days": 467,
+      "hit_rate": 0.514,
+      "avg_move": 0.003,
+      "ci95": [
+       0.482,
+       0.544
+      ],
+      "independent_days": 467
+     },
+     "2": {
+      "signals": 1638,
+      "days": 467,
+      "hit_rate": 0.507,
+      "avg_move": -0.014,
+      "ci95": [
+       0.463,
+       0.551
+      ],
+      "independent_days": 234
+     },
+     "3": {
+      "signals": 1633,
+      "days": 467,
+      "hit_rate": 0.525,
+      "avg_move": -0.012,
+      "ci95": [
+       0.455,
+       0.567
+      ],
+      "independent_days": 156
+     },
+     "5": {
+      "signals": 1637,
+      "days": 467,
+      "hit_rate": 0.511,
+      "avg_move": -0.05,
+      "ci95": [
+       0.43,
+       0.573
+      ],
+      "independent_days": 94
+     }
+    }
+   },
+   "by_currency": {
+    "markets_with_trend": {
+     "AUD": {
+      "signals": 773,
+      "hit_rate": 0.464
+     },
+     "CAD": {
+      "signals": 727,
+      "hit_rate": 0.494
+     },
+     "CHF": {
+      "signals": 652,
+      "hit_rate": 0.466
+     },
+     "EUR": {
+      "signals": 656,
+      "hit_rate": 0.466
+     },
+     "GBP": {
+      "signals": 641,
+      "hit_rate": 0.462
+     },
+     "JPY": {
+      "signals": 718,
+      "hit_rate": 0.478
+     },
+     "NZD": {
+      "signals": 654,
+      "hit_rate": 0.482
+     },
+     "USD": {
+      "signals": 979,
+      "hit_rate": 0.488
+     }
+    },
+    "watchlist": {
+     "AUD": {
+      "signals": 409,
+      "hit_rate": 0.445
+     },
+     "CAD": {
+      "signals": 412,
+      "hit_rate": 0.478
+     },
+     "CHF": {
+      "signals": 288,
+      "hit_rate": 0.441
+     },
+     "EUR": {
+      "signals": 335,
+      "hit_rate": 0.472
+     },
+     "GBP": {
+      "signals": 295,
+      "hit_rate": 0.471
+     },
+     "JPY": {
+      "signals": 343,
+      "hit_rate": 0.475
+     },
+     "NZD": {
+      "signals": 377,
+      "hit_rate": 0.485
+     },
+     "USD": {
+      "signals": 463,
+      "hit_rate": 0.49
+     }
+    },
+    "direction": {
+     "AUD": {
+      "signals": 897,
+      "hit_rate": 0.536
+     },
+     "CAD": {
+      "signals": 908,
+      "hit_rate": 0.521
+     },
+     "CHF": {
+      "signals": 1249,
+      "hit_rate": 0.489
+     },
+     "EUR": {
+      "signals": 593,
+      "hit_rate": 0.511
+     },
+     "GBP": {
+      "signals": 792,
+      "hit_rate": 0.535
+     },
+     "JPY": {
+      "signals": 795,
+      "hit_rate": 0.507
+     },
+     "NZD": {
+      "signals": 725,
+      "hit_rate": 0.542
+     },
+     "USD": {
+      "signals": 1037,
+      "hit_rate": 0.563
+     }
+    },
+    "new_watchlist_open": {
+     "AUD": {
+      "signals": 408,
+      "hit_rate": 0.5
+     },
+     "CAD": {
+      "signals": 400,
+      "hit_rate": 0.52
+     },
+     "CHF": {
+      "signals": 608,
+      "hit_rate": 0.497
+     },
+     "EUR": {
+      "signals": 260,
+      "hit_rate": 0.496
+     },
+     "GBP": {
+      "signals": 330,
+      "hit_rate": 0.542
+     },
+     "JPY": {
+      "signals": 374,
+      "hit_rate": 0.487
+     },
+     "NZD": {
+      "signals": 345,
+      "hit_rate": 0.542
+     },
+     "USD": {
+      "signals": 541,
+      "hit_rate": 0.601
+     }
+    }
+   }
+  },
+  "held_out": {
+   "from": "2025-07-01",
+   "to": "2026-11-27",
+   "days": 488,
+   "results": {
+    "markets": {
+     "1": {
+      "signals": 5497,
+      "days": 487,
+      "hit_rate": 0.486,
+      "avg_move": -0.033,
+      "ci95": [
+       0.462,
+       0.507
+      ],
+      "independent_days": 487
+     },
+     "2": {
+      "signals": 5496,
+      "days": 486,
+      "hit_rate": 0.479,
+      "avg_move": -0.057,
+      "ci95": [
+       0.449,
+       0.509
+      ],
+      "independent_days": 243
+     },
+     "3": {
+      "signals": 5478,
+      "days": 485,
+      "hit_rate": 0.485,
+      "avg_move": -0.087,
+      "ci95": [
+       0.449,
+       0.528
+      ],
+      "independent_days": 162
+     },
+     "5": {
+      "signals": 5443,
+      "days": 483,
+      "hit_rate": 0.486,
+      "avg_move": -0.121,
+      "ci95": [
+       0.413,
+       0.51
+      ],
+      "independent_days": 97
+     }
+    },
+    "scoreboard": {
+     "1": {
+      "signals": 2548,
+      "days": 473,
+      "hit_rate": 0.479,
+      "avg_move": -0.092,
+      "ci95": [
+       0.458,
+       0.518
+      ],
+      "independent_days": 473
+     },
+     "2": {
+      "signals": 2542,
+      "days": 472,
+      "hit_rate": 0.473,
+      "avg_move": -0.189,
+      "ci95": [
+       0.422,
+       0.508
+      ],
+      "independent_days": 236
+     },
+     "3": {
+      "signals": 2531,
+      "days": 471,
+      "hit_rate": 0.465,
+      "avg_move": -0.28,
+      "ci95": [
+       0.387,
+       0.491
+      ],
+      "independent_days": 157
+     },
+     "5": {
+      "signals": 2502,
+      "days": 469,
+      "hit_rate": 0.465,
+      "avg_move": -0.444,
+      "ci95": [
+       0.376,
+       0.509
+      ],
+      "independent_days": 94
+     }
+    },
+    "trend_only": {
+     "1": {
+      "signals": 8291,
+      "days": 487,
+      "hit_rate": 0.484,
+      "avg_move": -0.074,
+      "ci95": [
+       0.47,
+       0.507
+      ],
+      "independent_days": 487
+     },
+     "2": {
+      "signals": 8291,
+      "days": 486,
+      "hit_rate": 0.476,
+      "avg_move": -0.132,
+      "ci95": [
+       0.449,
+       0.501
+      ],
+      "independent_days": 243
+     },
+     "3": {
+      "signals": 8271,
+      "days": 485,
+      "hit_rate": 0.475,
+      "avg_move": -0.197,
+      "ci95": [
+       0.455,
+       0.517
+      ],
+      "independent_days": 162
+     },
+     "5": {
+      "signals": 8230,
+      "days": 483,
+      "hit_rate": 0.474,
+      "avg_move": -0.289,
+      "ci95": [
+       0.419,
+       0.506
+      ],
+      "independent_days": 97
+     }
+    },
+    "markets_with_trend": {
+     "1": {
+      "signals": 3660,
+      "days": 486,
+      "hit_rate": 0.47,
+      "avg_move": -0.084,
+      "ci95": [
+       0.452,
+       0.505
+      ],
+      "independent_days": 486
+     },
+     "2": {
+      "signals": 3656,
+      "days": 485,
+      "hit_rate": 0.459,
+      "avg_move": -0.153,
+      "ci95": [
+       0.432,
+       0.508
+      ],
+      "independent_days": 243
+     },
+     "3": {
+      "signals": 3643,
+      "days": 484,
+      "hit_rate": 0.463,
+      "avg_move": -0.218,
+      "ci95": [
+       0.423,
+       0.521
+      ],
+      "independent_days": 162
+     },
+     "5": {
+      "signals": 3613,
+      "days": 482,
+      "hit_rate": 0.463,
+      "avg_move": -0.314,
+      "ci95": [
+       0.399,
+       0.515
+      ],
+      "independent_days": 97
+     }
+    },
+    "watchlist": {
+     "1": {
+      "signals": 1903,
+      "days": 486,
+      "hit_rate": 0.462,
+      "avg_move": -0.076,
+      "ci95": [
+       0.438,
+       0.495
+      ],
+      "independent_days": 486
+     },
+     "2": {
+      "signals": 1903,
+      "days": 485,
+      "hit_rate": 0.445,
+      "avg_move": -0.16,
+      "ci95": [
+       0.421,
+       0.5
+      ],
+      "independent_days": 243
+     },
+     "3": {
+      "signals": 1897,
+      "days": 484,
+      "hit_rate": 0.452,
+      "avg_move": -0.227,
+      "ci95": [
+       0.403,
+       0.503
+      ],
+      "independent_days": 162
+     },
+     "5": {
+      "signals": 1884,
+      "days": 482,
+      "hit_rate": 0.455,
+      "avg_move": -0.308,
+      "ci95": [
+       0.372,
+       0.49
+      ],
+      "independent_days": 97
+     }
+    },
+    "direction": {
+     "1": {
+      "signals": 4378,
+      "days": 480,
+      "hit_rate": 0.529,
+      "avg_move": 0.056,
+      "ci95": [
+       0.503,
+       0.554
+      ],
+      "independent_days": 480
+     },
+     "2": {
+      "signals": 4379,
+      "days": 479,
+      "hit_rate": 0.534,
+      "avg_move": 0.123,
+      "ci95": [
+       0.494,
+       0.564
+      ],
+      "independent_days": 240
+     },
+     "3": {
+      "signals": 4371,
+      "days": 478,
+      "hit_rate": 0.547,
+      "avg_move": 0.182,
+      "ci95": [
+       0.493,
+       0.579
+      ],
+      "independent_days": 160
+     },
+     "5": {
+      "signals": 4356,
+      "days": 476,
+      "hit_rate": 0.555,
+      "avg_move": 0.28,
+      "ci95": [
+       0.481,
+       0.601
+      ],
+      "independent_days": 96
+     }
+    },
+    "direction_with_risk": {
+     "1": {
+      "signals": 4347,
+      "days": 487,
+      "hit_rate": 0.527,
+      "avg_move": 0.063,
+      "ci95": [
+       0.5,
+       0.551
+      ],
+      "independent_days": 487
+     },
+     "2": {
+      "signals": 4349,
+      "days": 486,
+      "hit_rate": 0.536,
+      "avg_move": 0.133,
+      "ci95": [
+       0.504,
+       0.574
+      ],
+      "independent_days": 243
+     },
+     "3": {
+      "signals": 4341,
+      "days": 484,
+      "hit_rate": 0.548,
+      "avg_move": 0.187,
+      "ci95": [
+       0.492,
+       0.579
+      ],
+      "independent_days": 162
+     },
+     "5": {
+      "signals": 4329,
+      "days": 483,
+      "hit_rate": 0.562,
+      "avg_move": 0.29,
+      "ci95": [
+       0.504,
+       0.613
+      ],
+      "independent_days": 97
+     }
+    },
+    "rates_only": {
+     "1": {
+      "signals": 5383,
+      "days": 486,
+      "hit_rate": 0.522,
+      "avg_move": 0.041,
+      "ci95": [
+       0.498,
+       0.545
+      ],
+      "independent_days": 486
+     },
+     "2": {
+      "signals": 5391,
+      "days": 485,
+      "hit_rate": 0.535,
+      "avg_move": 0.09,
+      "ci95": [
+       0.501,
+       0.565
+      ],
+      "independent_days": 243
+     },
+     "3": {
+      "signals": 5377,
+      "days": 484,
+      "hit_rate": 0.542,
+      "avg_move": 0.124,
+      "ci95": [
+       0.493,
+       0.577
+      ],
+      "independent_days": 162
+     },
+     "5": {
+      "signals": 5354,
+      "days": 482,
+      "hit_rate": 0.549,
+      "avg_move": 0.211,
+      "ci95": [
+       0.504,
+       0.607
+      ],
+      "independent_days": 97
+     }
+    },
+    "direction_with_trend": {
+     "1": {
+      "signals": 2068,
+      "days": 418,
+      "hit_rate": 0.5,
+      "avg_move": -0.015,
+      "ci95": [
+       0.47,
+       0.54
+      ],
+      "independent_days": 418
+     },
+     "2": {
+      "signals": 2069,
+      "days": 417,
+      "hit_rate": 0.496,
+      "avg_move": -0.017,
+      "ci95": [
+       0.467,
+       0.558
+      ],
+      "independent_days": 209
+     },
+     "3": {
+      "signals": 2065,
+      "days": 416,
+      "hit_rate": 0.514,
+      "avg_move": -0.004,
+      "ci95": [
+       0.445,
+       0.557
+      ],
+      "independent_days": 139
+     },
+     "5": {
+      "signals": 2057,
+      "days": 414,
+      "hit_rate": 0.529,
+      "avg_move": 0.056,
+      "ci95": [
+       0.481,
+       0.629
+      ],
+      "independent_days": 83
+     }
+    },
+    "new_watchlist": {
+     "1": {
+      "signals": 1122,
+      "days": 418,
+      "hit_rate": 0.506,
+      "avg_move": 0.004,
+      "ci95": [
+       0.468,
+       0.544
+      ],
+      "independent_days": 418
+     },
+     "2": {
+      "signals": 1122,
+      "days": 417,
+      "hit_rate": 0.505,
+      "avg_move": 0.033,
+      "ci95": [
+       0.466,
+       0.566
+      ],
+      "independent_days": 209
+     },
+     "3": {
+      "signals": 1119,
+      "days": 416,
+      "hit_rate": 0.522,
+      "avg_move": 0.039,
+      "ci95": [
+       0.452,
+       0.579
+      ],
+      "independent_days": 139
+     },
+     "5": {
+      "signals": 1113,
+      "days": 414,
+      "hit_rate": 0.526,
+      "avg_move": 0.031,
+      "ci95": [
+       0.484,
+       0.643
+      ],
+      "independent_days": 83
+     }
+    },
+    "new_watchlist_open": {
+     "1": {
+      "signals": 1603,
+      "days": 480,
+      "hit_rate": 0.526,
+      "avg_move": 0.054,
+      "ci95": [
+       0.495,
+       0.557
+      ],
+      "independent_days": 480
+     },
+     "2": {
+      "signals": 1603,
+      "days": 479,
+      "hit_rate": 0.529,
+      "avg_move": 0.109,
+      "ci95": [
+       0.471,
+       0.559
+      ],
+      "independent_days": 240
+     },
+     "3": {
+      "signals": 1598,
+      "days": 478,
+      "hit_rate": 0.545,
+      "avg_move": 0.183,
+      "ci95": [
+       0.478,
+       0.587
+      ],
+      "independent_days": 160
+     },
+     "5": {
+      "signals": 1591,
+      "days": 476,
+      "hit_rate": 0.561,
+      "avg_move": 0.288,
+      "ci95": [
+       0.477,
+       0.616
+      ],
+      "independent_days": 96
+     }
+    }
+   },
+   "by_currency": {
+    "markets_with_trend": {
+     "AUD": {
+      "signals": 1362,
+      "hit_rate": 0.515
+     },
+     "CAD": {
+      "signals": 801,
+      "hit_rate": 0.466
+     },
+     "CHF": {
+      "signals": 841,
+      "hit_rate": 0.441
+     },
+     "EUR": {
+      "signals": 865,
+      "hit_rate": 0.466
+     },
+     "GBP": {
+      "signals": 842,
+      "hit_rate": 0.474
+     },
+     "JPY": {
+      "signals": 673,
+      "hit_rate": 0.426
+     },
+     "NZD": {
+      "signals": 727,
+      "hit_rate": 0.411
+     },
+     "USD": {
+      "signals": 1048,
+      "hit_rate": 0.453
+     },
+     "XAU": {
+      "signals": 127,
+      "hit_rate": 0.488
+     }
+    },
+    "watchlist": {
+     "AUD": {
+      "signals": 624,
+      "hit_rate": 0.508
+     },
+     "CAD": {
+      "signals": 447,
+      "hit_rate": 0.414
+     },
+     "CHF": {
+      "signals": 449,
+      "hit_rate": 0.45
+     },
+     "EUR": {
+      "signals": 477,
+      "hit_rate": 0.444
+     },
+     "GBP": {
+      "signals": 552,
+      "hit_rate": 0.455
+     },
+     "JPY": {
+      "signals": 307,
+      "hit_rate": 0.427
+     },
+     "NZD": {
+      "signals": 368,
+      "hit_rate": 0.424
+     },
+     "USD": {
+      "signals": 492,
+      "hit_rate": 0.451
+     },
+     "XAU": {
+      "signals": 78,
+      "hit_rate": 0.487
+     }
+    },
+    "direction": {
+     "AUD": {
+      "signals": 1404,
+      "hit_rate": 0.59
+     },
+     "CAD": {
+      "signals": 781,
+      "hit_rate": 0.502
+     },
+     "CHF": {
+      "signals": 1981,
+      "hit_rate": 0.527
+     },
+     "EUR": {
+      "signals": 585,
+      "hit_rate": 0.605
+     },
+     "GBP": {
+      "signals": 944,
+      "hit_rate": 0.53
+     },
+     "JPY": {
+      "signals": 884,
+      "hit_rate": 0.543
+     },
+     "NZD": {
+      "signals": 567,
+      "hit_rate": 0.541
+     },
+     "USD": {
+      "signals": 1389,
+      "hit_rate": 0.544
+     },
+     "XAU": {
+      "signals": 207,
+      "hit_rate": 0.58
+     }
+    },
+    "new_watchlist_open": {
+     "AUD": {
+      "signals": 424,
+      "hit_rate": 0.573
+     },
+     "CAD": {
+      "signals": 232,
+      "hit_rate": 0.547
+     },
+     "CHF": {
+      "signals": 872,
+      "hit_rate": 0.523
+     },
+     "EUR": {
+      "signals": 81,
+      "hit_rate": 0.667
+     },
+     "GBP": {
+      "signals": 414,
+      "hit_rate": 0.529
+     },
+     "JPY": {
+      "signals": 323,
+      "hit_rate": 0.548
+     },
+     "NZD": {
+      "signals": 151,
+      "hit_rate": 0.536
+     },
+     "USD": {
+      "signals": 579,
+      "hit_rate": 0.553
+     },
+     "XAU": {
+      "signals": 120,
+      "hit_rate": 0.542
+     }
+    }
+   }
+  }
+ },
+ "strategies": {
+  "markets": "Markets tab today (final bias \u00b12)",
+  "scoreboard": "Scoreboard tab today (\u00b14)",
+  "trend_only": "Daily trend alone (baseline)",
+  "markets_with_trend": "Markets + daily-trend filter",
+  "watchlist": "Watchlist picks (top 6, max 2 per currency)",
+  "direction": "New model: direction \u00b12",
+  "direction_with_risk": "New model with risk mood (10%)",
+  "rates_only": "Rate expectations alone",
+  "direction_with_trend": "New model + daily-trend filter",
+  "new_watchlist": "New watchlist, trend filter",
+  "new_watchlist_open": "New watchlist, no trend filter"
+ },
+ "horizons": [
+  1,
+  2,
+  3,
+  5
+ ],
+ "move_unit": "average daily close-to-close move over the previous 14 closes",
+ "run_on": "2026-11-27"
+}

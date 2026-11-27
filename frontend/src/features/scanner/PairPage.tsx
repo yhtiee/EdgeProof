@@ -1,19 +1,21 @@
 import { Link, useParams } from 'react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Check, Minus, Undo2 } from 'lucide-react'
 import {
   CURRENCY_FACTORS,
   EQUITY_SIGN,
   PAIR_FACTORS,
+  STRENGTH_FACTORS,
   isInstrument,
   usePair,
   type CurrencyFactor,
   type FactorValue,
+  type Label,
   type InstrumentDetail,
   type PairDetail,
   type ScorecardDetail,
 } from './api'
 import { FactorName, FactorReading, FactorScoreTag } from './factor'
-import { barGeometry, formatScore, instrumentName } from './format'
+import { barGeometry, formatScore, formatSince, instrumentName } from './format'
 import { PairCalendar } from './Evidence'
 import { ExplainPanel } from './Explain'
 import { HistoryCharts } from './HistoryCharts'
@@ -21,7 +23,9 @@ import { LabelChip, ScannerProblem, ScoreBar, Skeleton, TrustLine, WowChange } f
 
 /**
  * Scorecard (docs/scanner §5): the bias, a plain summary, then every factor with its
- * reading, date, source and how much it moved the score. FX pairs and gold show both
+ * reading, date, source and how much it moved the score. FX pairs and gold lead with the
+ * watchlist's direction (docs/scanner/watchlist.md §4), the same reading as the Markets tab,
+ * then currency strength factor by factor, then the published data behind it. FX pairs and gold show both
  * currencies side by side; indices, stocks and coins show their home economy read the
  * stock-market way, then their own positioning, trend and crowd (docs/scanner/markets.md).
  * Factor rows stack as cards on phones (no sideways scrolling at 360 px) and line up as a
@@ -107,27 +111,141 @@ function Header({ d, title, mono, subtitle }: { d: ScorecardDetail; title: strin
   )
 }
 
+function DirectionHeader({ d, title }: { d: PairDetail; title: string }) {
+  const label = d.direction_label as Label
+  const since = formatSince(d.direction_since)
+  const TrendIcon = d.trend === 1 ? Check : d.trend === 0 ? Minus : Undo2
+  return (
+    <header className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="font-mono text-h1 md:text-h1-lg">{title}</h1>
+        <LabelChip label={label} size="lg" />
+      </div>
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+        <div>
+          <p className="text-small text-muted">Direction</p>
+          <p className="font-mono text-figure font-medium">{formatScore(d.direction)}</p>
+        </div>
+        {since && (
+          <div>
+            <p className="text-small text-muted">Held</p>
+            <p className="mt-1 text-small">{since}</p>
+          </div>
+        )}
+        {d.watch_rank ? (
+          <div>
+            <p className="text-small text-muted">Watchlist</p>
+            <p className="mt-1 font-mono text-small">No. {d.watch_rank}</p>
+          </div>
+        ) : null}
+        {d.trend !== null && d.trend !== undefined && (
+          <div>
+            <p className="text-small text-muted">Daily trend</p>
+            <p className="mt-1 flex items-center gap-1 text-small">
+              <TrendIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+              {d.trend_text}
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="max-w-xl">
+        <ScoreBar score={d.direction} label={label} />
+        <div className="mt-1 flex justify-between font-mono text-caption text-subtle" aria-hidden="true">
+          <span>−10</span>
+          <span>0</span>
+          <span>+10</span>
+        </div>
+      </div>
+      {d.direction_summary && <p className="max-w-[70ch] text-body text-muted">{d.direction_summary}</p>}
+      <p className="flex max-w-[70ch] items-start gap-2 text-small text-subtle">
+        <CalendarClock className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+        The scanner gives the direction; your chart gives the entry. Check &ldquo;Coming up&rdquo; below for releases inside your hold.
+      </p>
+      <div className="max-w-[70ch]">
+        <ExplainPanel subject={d.symbol} label={`Explain ${title} simply`} />
+      </div>
+    </header>
+  )
+}
+
+/** Currency strength for both sides, factor by factor, and how much each moves the pair. */
+function StrengthTable({ d }: { d: PairDetail }) {
+  const gold = d.market === 'metal'
+  const value = (block: PairDetail['base'], f: (typeof STRENGTH_FACTORS)[number]) => {
+    const v = block.strength_factors?.[f]
+    return v === null || v === undefined ? '—' : formatScore(v, 2)
+  }
+  return (
+    <section aria-labelledby="strength-title" className="grid gap-4">
+      <div>
+        <h2 id="strength-title" className="text-h3">
+          Currency strength
+        </h2>
+        <p className="mt-1 max-w-[70ch] text-small text-muted">
+          {gold
+            ? `Gold reads as the dollar reversed: a weaker dollar points up. The US dollar scores ${formatScore(d.quote.strength)}.`
+            : `The ${d.base.name} scores ${formatScore(d.base.strength)} and the ${d.quote.name} ${formatScore(d.quote.strength)}.`}{' '}
+          Each factor runs from −2 to +2; the last column is how much it moves the direction.
+        </p>
+      </div>
+      <div className="hidden grid-cols-[13rem_1fr_1fr_7rem] gap-4 border-b border-border px-3 pb-2 text-caption text-subtle md:grid" aria-hidden="true">
+        <span>Factor</span>
+        <span>{gold ? '' : d.base.code}</span>
+        <span>{d.quote.code}</span>
+        <span className="text-right">Effect on pair</span>
+      </div>
+      <ul className="grid gap-2 md:gap-0">
+        {STRENGTH_FACTORS.map((f) => {
+          const counted = d.strength_text[f].weight > 0
+          return (
+            <li
+              key={f}
+              className="grid grid-cols-[1fr_auto] gap-3 rounded-md border border-border bg-surface p-3 md:grid-cols-[13rem_1fr_1fr_7rem] md:gap-4 md:rounded-none md:border-x-0 md:border-t-0 md:bg-transparent md:py-4"
+            >
+              <span className="text-small font-semibold" title={d.strength_text[f].about}>
+                {d.strength_text[f].name}
+                <span className="block text-caption font-normal text-subtle">
+                  {counted ? `${Math.round(d.strength_text[f].weight * 100)}% of the score` : 'Shown only, not counted'}
+                </span>
+              </span>
+              <span className="font-mono text-small md:hidden">{gold ? '' : `${d.base.code} ${value(d.base, f)} · `}{d.quote.code} {value(d.quote, f)}</span>
+              <span className="hidden font-mono text-small md:block">{gold ? '' : value(d.base, f)}</span>
+              <span className="hidden font-mono text-small md:block">{value(d.quote, f)}</span>
+              <div className="col-span-2 md:col-span-1">
+                <Contribution value={counted ? (d.strength_effects[f] ?? null) : null} />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 function Scorecard({ d }: { d: PairDetail }) {
-  const pair = `${d.base.code}/${d.quote.code}`
+  const pair = d.market === 'metal' ? 'Gold' : `${d.base.code}/${d.quote.code}`
+  const watch = Boolean(d.direction_label)
   return (
     <div className="grid gap-10">
-      <Header d={d} title={pair} mono />
+      {watch ? <DirectionHeader d={d} title={pair} /> : <Header d={d} title={pair} mono />}
+      {watch && <StrengthTable d={d} />}
 
       <section aria-labelledby="factors-title" className="grid gap-4">
         <div>
           <h2 id="factors-title" className="text-h3">
-            Currency factors
+            {watch ? 'The data behind it' : 'Currency factors'}
           </h2>
           <p className="mt-1 max-w-[70ch] text-small text-muted">
-            The {d.base.name} scores {formatScore(d.base.score)} and the {d.quote.name} {formatScore(d.quote.score)}. Each factor runs from −2 to +2;
-            the last column is how much it moved this pair&apos;s score. Tap a factor name to see what it measures.
+            {watch
+              ? 'The published readings for both currencies, each scored −2 to +2, with dates and sources. Positioning (COT) is a warning, not part of the direction. Tap a factor name to see what it measures.'
+              : `The ${d.base.name} scores ${formatScore(d.base.score)} and the ${d.quote.name} ${formatScore(d.quote.score)}. Each factor runs from −2 to +2; the last column is how much it moved this pair's score. Tap a factor name to see what it measures.`}
           </p>
         </div>
         <div className="hidden grid-cols-[13rem_1fr_1fr_7rem] gap-4 border-b border-border px-3 pb-2 text-caption text-subtle md:grid" aria-hidden="true">
           <span>Factor</span>
           <span>{d.base.code}</span>
           <span>{d.quote.code}</span>
-          <span className="text-right">Effect on pair</span>
+          <span className="text-right">{watch ? '' : 'Effect on pair'}</span>
         </div>
         <ul className="grid gap-2 md:gap-0">
           {CURRENCY_FACTORS.map((f) => (
@@ -138,12 +256,13 @@ function Scorecard({ d }: { d: PairDetail }) {
               <FactorName factor={f} text={d.factor_text} subject={d.symbol} />
               <Side code={d.base.code} factor={f} d={d} which="base" />
               <Side code={d.quote.code} factor={f} d={d} which="quote" />
-              <Contribution value={d.contributions[f]} />
+              {watch ? <span aria-hidden="true" /> : <Contribution value={d.contributions[f]} />}
             </li>
           ))}
         </ul>
       </section>
 
+      {!watch && (
       <section aria-labelledby="pair-factors-title" className="grid gap-4">
         <div>
           <h2 id="pair-factors-title" className="text-h3">
@@ -153,6 +272,7 @@ function Scorecard({ d }: { d: PairDetail }) {
         </div>
         <OwnFactors d={d} factors={PAIR_FACTORS} />
       </section>
+      )}
 
       <section aria-labelledby="calendar-title" className="grid gap-3">
         <div>
@@ -160,7 +280,8 @@ function Scorecard({ d }: { d: PairDetail }) {
             Coming up
           </h2>
           <p className="mt-1 max-w-[70ch] text-small text-muted">
-            Scheduled releases and central bank speeches for {d.base.code} and {d.quote.code}. New figures can change the factors above.
+            Scheduled releases and central bank speeches for {d.base.code} and {d.quote.code}. New figures can change the factors above, and a
+            big release inside a 2-day hold can move price sharply.
           </p>
         </div>
         <PairCalendar symbol={d.symbol} />

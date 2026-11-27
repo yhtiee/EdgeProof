@@ -133,7 +133,9 @@ FACTOR_LESSON = {
 }
 
 # Estimated publication lag (days after the period ends) for the historical replay (analyst note).
-RELEASE_LAG_DAYS = {"cot": 3, "rates": 0, "inflation": 15, "growth": 45, "labour": 30, "business": 10, "trend": 0, "retail": 0}
+RELEASE_LAG_DAYS = {"cot": 3, "rates": 0, "inflation": 15, "growth": 45, "labour": 30, "business": 10, "trend": 0, "retail": 0,
+                    "yield2y": 1, "vix": 1, "spx": 1,  # daily market closes are out by the next morning (Swiss yields carry their own date)
+                    "rate3m": 20}  # OECD monthly interbank rates: October's appeared on 10 November
 
 DISCLAIMER = "Educational analysis of fundamentals, not a trade signal."
 
@@ -271,8 +273,10 @@ CALENDAR_FACTORS = [
     ("business", ["pmi", "business confidence", "ism", "tankan", "ifo", "zew", "sentiment", "confidence", "manufacturing", "services"]),
 ]
 
-# --- Scoreboard (docs/scanner/scoreboard.md) ---------------------------------------------------
-# A second, faster view that follows a published retail method: 18 columns, each a whole number,
+# --- Scoreboard engine (docs/scanner/scoreboard.md) --------------------------------------------
+# The tab was retired on 27 Nov 2026 (docs/scanner/watchlist.md §5). The engine stays: its momentum
+# half still feeds the older final bias of indices, stocks and coins, and its release rule scores the
+# watchlist's recent surprises. It follows a published retail method: 18 columns, each a whole number,
 # summed. Technical and sentiment columns are scored per pair; macro columns per currency
 # (−1, 0 or +1) and then base minus quote, so a pair column runs −2…+2.
 
@@ -280,28 +284,6 @@ BOARD_TECH = ["trend", "seasonality", "cot", "crowd"]
 BOARD_MACRO = ["gdp", "mpmi", "spmi", "retail", "cconf", "cpi", "ppi", "pce", "rates", "nfp", "unemp", "claims", "adp", "jolts"]
 BOARD_COLUMNS = BOARD_TECH + BOARD_MACRO
 US_ONLY = {"nfp", "claims", "adp", "jolts"}
-
-# column: (short header, name, what it measures)
-BOARD_TEXT = {
-    "trend": ("Trend", "Price trend", "The 3-day average against the 14-day average, and whether the 14-day average is rising (−2…+2)."),
-    "seasonality": ("Season", "Seasonality", "Whether the pair has risen or fallen in this calendar month on average over the last 10 years (±1)."),
-    "cot": ("COT", "Speculator positioning", "Whether large speculators' long share rose or fell in the latest weekly report, base minus quote."),
-    "crowd": ("Crowd", "Retail crowd", "Contrarian: 60% or more of retail traders long scores −1, 40% or less scores +1."),
-    "gdp": ("GDP", "GDP growth", "The latest GDP release against the consensus forecast."),
-    "mpmi": ("mPMI", "Manufacturing survey", "The latest manufacturing survey against the month before. A free survey stands in where the PMI is licensed."),
-    "spmi": ("sPMI", "Services survey", "The latest services survey against the month before. A free survey stands in where the PMI is licensed."),
-    "retail": ("Retail", "Retail sales", "The latest retail sales release against the consensus forecast."),
-    "cconf": ("Cons. conf.", "Consumer confidence", "The latest consumer confidence or sentiment survey against the consensus forecast."),
-    "cpi": ("CPI", "Consumer prices", "The latest CPI release against the consensus forecast. Hotter than expected scores up: it points to tighter policy."),
-    "ppi": ("PPI", "Producer prices", "The latest producer price release against the consensus forecast."),
-    "pce": ("PCE", "Spending prices", "US core PCE prices against the forecast (household spending for Japan)."),
-    "rates": ("Rates", "Rate outlook", "Whether the central bank is expected to raise (+1), hold (0) or cut (−1) over the next quarter."),
-    "nfp": ("NFP", "US payrolls", "US non-farm payrolls against the forecast."),
-    "unemp": ("Unemp.", "Unemployment rate", "The unemployment rate against the forecast. Lower than expected scores up."),
-    "claims": ("Claims", "US jobless claims", "Weekly US jobless claims against the forecast. Fewer than expected scores up."),
-    "adp": ("ADP", "US private payrolls", "ADP's private payrolls report against the forecast."),
-    "jolts": ("JOLTS", "US job openings", "US job openings against the forecast."),
-}
 
 # How each macro column scores one release: "surprise" = actual vs consensus forecast,
 # "change" = actual vs the previous reading (the method's rule for PMIs), "outlook" = rates.

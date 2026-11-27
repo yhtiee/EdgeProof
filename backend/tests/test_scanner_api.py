@@ -36,6 +36,9 @@ PROFILE = {
     "CAD": ((2.0, 2.0), (0.1, 0.1), (6.0, 6.0), (100.0, 100.0), (2.5, 2.5), 0),
     "CHF": ((1.0, 1.0), (0.1, 0.1), (2.5, 2.5), (100.0, 100.0), (0.0, 0.0), 0),
 }
+# 2-year yields (docs/scanner/watchlist.md §3.1): (level today, change per day). NZD has none, as in production
+# (its 3-month stand-in isn't seeded), so its strength is insufficient.
+YIELDS = {"USD": (4.5, 0.005), "EUR": (2.0, -0.005), "GBP": (4.0, 0), "JPY": (0.8, 0), "AUD": (4.0, 0), "CAD": (2.5, 0), "CHF": (0.3, 0)}
 
 
 def month_start(d, back):
@@ -70,6 +73,9 @@ def seeded():
         obs(src, "rates", code, TODAY - timedelta(days=400), rate[0], "D")
         obs(src, "rates", code, TODAY - timedelta(days=30), rate[1], "D")
         obs(src, "rates", code, TODAY - timedelta(days=1), rate[1], "D")  # the latest daily print
+    for code, (level, step) in YIELDS.items():
+        for back in range(70):
+            obs(src, "yield2y", code, TODAY - timedelta(days=back), level - step * back, "D", series="2y")
     for i in range(260):  # EURUSD falling steadily: every trend signal bearish
         obs(src, "trend", "EURUSD", TODAY - timedelta(days=260 - i), 1.20 - i * 0.0005, "D", series="close")
     obs(src, "retail", "EURUSD", TODAY, 80.0, "D", extra={"sample": 300})  # crowd long → contrarian bearish
@@ -105,9 +111,13 @@ def test_eurusd_is_bearish_and_ranked(seeded):
     eurusd = next(p for p in pairs if p["symbol"] == "EURUSD")
     assert eurusd["score"] < -6 and eurusd["label"] == "very_bearish"
     assert eurusd["rank"] == 1  # the strongest bias in this seeded world
-    ranks = [p["final_rank"] for p in pairs if p["final_rank"] is not None]
-    assert ranks == sorted(ranks)  # the list runs most bullish to most bearish on the final bias
     assert eurusd["final_label"] == "very_bearish" and eurusd["momentum"] is None  # no releases yet: final = regime
+    # The list runs most bullish to most bearish: FX and gold on the watchlist's direction, the rest on their final bias.
+    keys = [p["direction"] if p["direction_label"] else p["final_score"] for p in pairs]
+    known = [k for k in keys if k is not None]
+    assert known == sorted(known, reverse=True) and keys[: len(known)] == known
+    assert eurusd["direction_label"] == "very_bearish" and eurusd["trend"] == 1  # falling price agrees with a bearish bias
+    assert next(p for p in pairs if p["symbol"] == "NZDUSD")["direction_label"] == "insufficient"
 
 
 def test_filters(seeded):
@@ -123,7 +133,9 @@ def test_filters(seeded):
 def test_currency_board(seeded):
     body = client().get("/api/v1/scanner/currencies").json()
     codes = [b["code"] for b in body["currencies"]]
-    assert codes[0] == "USD" and codes[-1] == "EUR"  # sorted strongest first
+    # Sorted by currency strength, strongest first; NZD has no rate reading in this world, so no strength, and goes last.
+    assert codes[0] == "USD" and codes[-2:] == ["EUR", "NZD"]
+    assert body["currencies"][0]["strength_factors"]["rates"] > 0 and body["currencies"][-1]["strength"] is None
     usd = body["currencies"][0]
     assert set(usd["factors"]) == {"cot", "rates", "inflation", "growth", "labour", "business"}
     assert usd["factors"]["rates"]["score"] == 2 and usd["factors"]["rates"]["source"] == ""  # "test" isn't a named source
@@ -219,8 +231,8 @@ def test_coin_with_futures_positioning(seeded):
     infl = c.get("/api/v1/scanner/factor/btcusd/inflation").json()
     assert [s["code"] for s in infl["sides"]] == ["USD"] and infl["equity_sign"] == -1
     assert c.get("/api/v1/scanner/factor/AAPL/cot").status_code == 404  # no futures contract for a single stock
-    board = next(r for r in c.get("/api/v1/scanner/scoreboard").json()["rows"] if r["symbol"] == "BTCUSD")
-    assert board["columns"]["cot"]["score"] == 1
+    board = PairScore.objects.get(run=latest_run(), pair__symbol="BTCUSD").detail["board"]  # the engine's stored columns
+    assert board["cot"]["score"] == 1
     # The AI's data block names the coin, says how the economy is read, and covers its own positioning.
     text = explain.context(latest_run(), "BTCUSD", None)
     assert "Bitcoin (crypto coin)" in text and "other way round" in text and "Speculator positioning" in text

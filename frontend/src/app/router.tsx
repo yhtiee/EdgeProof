@@ -48,7 +48,8 @@ export const router = createBrowserRouter([
             lazy: page(() => import('../features/scanner/ScannerLayout')),
             children: [
               { index: true, lazy: page(() => import('../features/scanner/PairsPage')) },
-              { path: 'scoreboard', lazy: page(() => import('../features/scanner/ScoreboardPage')) },
+              // The Scoreboard tab was retired on 27 Nov 2026 (docs/scanner/watchlist.md §5); old links land on Markets.
+              { path: 'scoreboard', loader: () => redirect('/scanner') },
               { path: 'currencies', lazy: page(() => import('../features/scanner/CurrenciesPage')) },
               { path: 'evidence', lazy: page(() => import('../features/scanner/EvidencePage')) },
             ],

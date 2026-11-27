@@ -120,6 +120,10 @@ class CurrencyScore(BaseModel):
     score = models.FloatField(null=True, blank=True)  # −10..+10; null when insufficient data
     label = models.CharField(max_length=16)
     factors_used = models.PositiveSmallIntegerField(default=0)
+    # Currency strength, the watchlist's direction (docs/scanner/watchlist.md §3; strength.py). Nullable so
+    # older app versions, which don't set them, can still save scores.
+    strength = models.FloatField(null=True, blank=True)  # −10…+10; null when insufficient data
+    strength_detail = models.JSONField(null=True, blank=True)  # factor scores, each factor's share, the rate inputs
 
 
 class PairScore(BaseModel):
@@ -143,6 +147,12 @@ class PairScore(BaseModel):
     final_label = models.CharField(max_length=16, blank=True, default="", db_default="")
     final_rank = models.PositiveSmallIntegerField(null=True, blank=True)
     mixed = models.BooleanField(default=False, db_default=False)  # regime and momentum point opposite ways
+    # The watchlist (docs/scanner/watchlist.md §4): (S_base − S_quote) / 2 for FX, −S_USD / 2 for gold.
+    direction = models.FloatField(null=True, blank=True)
+    direction_label = models.CharField(max_length=16, blank=True, default="", db_default="")
+    direction_since = models.DateField(null=True, blank=True)  # the first day of the current label
+    daily_trend = models.SmallIntegerField(null=True, blank=True)  # +1, 0, −1 (shown, not a filter)
+    watch_rank = models.PositiveSmallIntegerField(null=True, blank=True)  # 1…6 on the watchlist, else null
 
 
 class Publication(BaseModel):

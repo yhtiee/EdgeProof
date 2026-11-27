@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type { PairRow } from './api'
 import {
   barGeometry,
-  compact,
   describeFactor,
-  describeRelease,
   filterPairs,
-  formatInt,
   formatPeriod,
   formatPrice,
   formatPrint,
   formatScore,
+  formatSince,
   hasCurrencies,
   instrumentName,
   ordinal,
   parseStale,
+  rowLabel,
+  rowScore,
   sortByBias,
 } from './format'
 
@@ -58,6 +58,22 @@ describe('scanner format', () => {
     expect(sortByBias([row('A', -7), row('B', null), row('C', 2.5), row('D', 6.1), row('E', -3)]).map((p) => p.symbol)).toEqual(['D', 'C', 'E', 'A', 'B'])
   })
 
+  it('ranks FX and gold by the watchlist direction, others by the final bias', () => {
+    const fx = (symbol: string, direction: number | null, final_score: number) =>
+      ({ symbol, direction, direction_label: direction === null ? 'insufficient' : 'bullish', final_score, final_label: 'neutral' }) as PairRow
+    const other = (symbol: string, final_score: number) => ({ symbol, direction: null, direction_label: null, final_score, final_label: 'bearish' }) as PairRow
+    const rows = [fx('EURUSD', -4, 5), other('SPX500', 3), fx('NZDUSD', null, 9), fx('USDJPY', 6, -1)]
+    expect(sortByBias(rows).map((p) => p.symbol)).toEqual(['USDJPY', 'SPX500', 'EURUSD', 'NZDUSD'])
+    expect([rowScore(rows[0]), rowLabel(rows[0]), rowLabel(rows[1])]).toEqual([-4, 'bullish', 'bearish'])
+  })
+
+  it('says how long a bias has held', () => {
+    const today = new Date(2026, 10, 27)
+    expect(formatSince('2026-11-12', today)).toBe('Since 12 Nov')
+    expect(formatSince('2025-12-30', today)).toBe('Since 30 Dec 2025')
+    expect(formatSince(null, today)).toBeNull()
+  })
+
   it('formats official prints in their own units', () => {
     const p = (value: number, extra = {}) => ({ period: '2026-10-13', freq: 'W', value, released: '2026-10-16', estimated_release: false, ...extra })
     expect(formatPrint('cot', p(-106964, { long: 44185, short: 151149 }))).toEqual({ value: 'Net short 106,964', note: '44,185 long · 151,149 short contracts' })
@@ -73,7 +89,7 @@ describe('scanner format', () => {
   it('filters pairs by label, currency and strength', () => {
     const row = (symbol: string, label: PairRow['label']): PairRow => ({
       symbol, name: instrumentName(symbol), market: 'forex', home: null, proxy: '', base: symbol.slice(0, 3), quote: symbol.slice(3), score: 0, label: 'neutral', label_text: '', rank: 1, change_wow: 0, agreement: null, stale_factors: [],
-      final_score: 0, final_label: label, final_rank: 1, momentum: null, mixed: false, board_score: null,
+      final_score: 0, final_label: label, final_rank: 1, momentum: null, mixed: false, board_score: null, direction: null, direction_label: null, crowded: [], events: [],
     })
     const rows = [row('EURUSD', 'very_bearish'), row('USDJPY', 'bullish'), row('GBPCHF', 'neutral')]
     expect(filterPairs(rows, { label: '', currency: 'USD', strong: false }).map((p) => p.symbol)).toEqual(['EURUSD', 'USDJPY'])
@@ -93,15 +109,8 @@ describe('scanner format', () => {
     expect(instrumentName('SPX500', 'S&P 500')).toBe('S&P 500')
     expect(instrumentName('BTCUSD')).toBe('BTCUSD') // not two currencies: no slash
     expect(instrumentName('AUDNZD')).toBe('AUD/NZD')
+    expect([instrumentName('XAUUSD'), instrumentName('EURUSD')]).toEqual(['Gold', 'EUR/USD'])
     expect([1.084231, 157.2304, 6012.456, 91234.6, 0.18342].map(formatPrice)).toEqual(['1.08423', '157.230', '6,012.46', '91,235', '0.18342'])
   })
 
-  it('formats scoreboard values and releases', () => {
-    expect([2, -1, 0, null].map(formatInt)).toEqual(['+2', '−1', '0', '—'])
-    expect(instrumentName('XAUUSD')).toBe('Gold')
-    expect(instrumentName('EURUSD')).toBe('EUR/USD')
-    expect([194000, 7195000, 3.5, -29000].map(compact)).toEqual(['194K', '7.20M', '3.5', '−29K'])
-    expect(describeRelease({ actual: 3.5, forecast: 3.4, forecast_text: '3.4%' })).toBe('3.5 vs 3.4% forecast')
-    expect(describeRelease({ actual: 20.9, forecast: null, previous: 37.8 })).toBe('20.9 vs 37.8 the time before')
-  })
 })

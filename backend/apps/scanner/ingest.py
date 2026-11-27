@@ -2,7 +2,9 @@
 Ingestion (spec pipeline: ingest → store raw). Runs each source, upserts its
 rows into RawObservation and records the source's health. A row first seen
 by a live fetch is stamped with today's date as its release date; rows from
-a backfill keep released_at empty and use the estimated publication lag.
+a backfill keep released_at empty and use the estimated publication lag. A
+source that knows its own publication date (the daily yields and the VIX: the
+next morning; Swiss yields: monthly) sets it on the row, and that wins either way.
 """
 
 import logging
@@ -47,7 +49,7 @@ def _store(source: DataSource, rows: list[Row], backfill: bool) -> dict:
         if obs is None:
             new.append(RawObservation(
                 factor=r.factor, series=r.series, currency=currency, pair=pair, period_date=r.period, value=r.value,
-                extra=extra, released_at=None if backfill else today, source=source,
+                extra=extra, released_at=r.released or (None if backfill else today), source=source,
             ))
         elif obs.value != r.value or obs.extra != extra:
             obs.value, obs.extra = r.value, extra  # revisions overwrite; the release date stays the first sighting

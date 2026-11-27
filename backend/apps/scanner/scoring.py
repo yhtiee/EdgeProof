@@ -189,6 +189,23 @@ def score_trend(closes: list[Obs], cfg: dict) -> FactorResult:
     })
 
 
+def daily_trend(values: list[float], fast: int = 20, slow: int = 50, slope_lag: int = 10) -> int | None:
+    """
+    The watchlist's trend filter (docs/scanner/watchlist.md §3.3): +1 when the close is above its
+    20- and 50-day averages and the 50-day is rising, −1 when all three point down, 0 otherwise.
+    None with fewer than slow + slope_lag closes.
+    """
+    m_fast, m_slow, m_then = sma(values, fast), sma(values, slow), sma(values, slow, slope_lag)
+    if None in (m_fast, m_slow, m_then):
+        return None
+    last = values[-1]
+    if last > m_fast and last > m_slow > m_then:
+        return 1
+    if last < m_fast and last < m_slow < m_then:
+        return -1
+    return 0
+
+
 def score_retail(obs: Obs | None, cfg: dict) -> FactorResult:
     """Contrarian: a crowd heavily long scores bearish."""
     if obs is None:

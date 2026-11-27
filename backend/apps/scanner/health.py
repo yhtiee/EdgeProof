@@ -9,7 +9,8 @@ from .sources.providers import SOURCES
 
 # A source is overdue when it hasn't succeeded within this many days.
 EXPECTED_DAYS = {"cftc": 8, "bis": 2, "oecd": 3, "eurostat": 3, "fred": 3, "fred_us": 3, "snb": 3, "dbnomics": 3, "twelvedata": 2,
-                 "twelvedata_monthly": 35, "myfxbook": 2, "news": 2, "calendar": 2, "releases": 2}
+                 "twelvedata_monthly": 35, "myfxbook": 2, "news": 2, "calendar": 2, "releases": 2,
+                 "ecb": 3, "boe": 3, "mof": 3, "rba": 3, "boc": 3, "snb_bonds": 3}
 
 
 def health() -> dict:
