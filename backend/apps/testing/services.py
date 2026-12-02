@@ -2,7 +2,8 @@
 Journal services (JR-3 to JR-6, JR-10).
 
 R = net P&L in account currency ÷ initial risk in account currency (JR-4).
-Money is computed from prices whenever the pair's quote currency is the account
+Money is computed from prices whenever the market has a standard contract
+(forex, gold, silver: see instruments.py) and its quote currency is the account
 currency (EUR/USD on a USD account), so edits never leave stale figures;
 otherwise the trader enters the figures from their platform, because Phase 1 has no exchange-rate feed. Without
 money figures, R falls back to the price move ÷ stop distance and is marked
@@ -17,9 +18,9 @@ from decimal import Decimal
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
+from .instruments import contract_size, quote_currency
 from .models import PracticeRule, Trade, TradingAccount
 
-CONTRACT_SIZE = Decimal(100_000)  # units per standard lot
 BREAKEVEN_R = 0.1  # |R| under this is a breakeven (spec §8)
 
 DEFAULT_RULES = [
@@ -32,10 +33,6 @@ DEFAULT_RULES = [
 
 EMOTIONS = ["calm", "confident", "anxious", "frustrated", "excited", "bored", "tired", "fomo"]
 SLEEP = ["good", "ok", "poor"]
-
-
-def quote_currency(instrument: str) -> str:
-    return instrument.replace("/", "")[-3:].upper()
 
 
 def market_session(at: datetime) -> str:
@@ -64,8 +61,10 @@ def weighted_exit(exits: list, size: Decimal) -> Decimal:
 def derive(trade: Trade) -> Trade:
     """Fills the computed fields. Raises ValidationError for impossible trades."""
     d = 1 if trade.side == Trade.Side.BUY else -1
-    units = trade.size * CONTRACT_SIZE
-    same_ccy = quote_currency(trade.instrument) == trade.account.currency.upper()
+    contract = contract_size(trade.instrument)
+    units = trade.size * (contract or 0)
+    # "same_ccy": money can be computed from prices (standard contract, quoted in the account currency).
+    same_ccy = contract is not None and quote_currency(trade.instrument) == trade.account.currency.upper()
 
     if trade.initial_stop is not None:
         distance = (trade.entry - trade.initial_stop) * d

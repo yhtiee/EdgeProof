@@ -3,9 +3,11 @@ import type { CheckItem, ClarityReport, Condition, ExampleRef, StepKey, VersionD
 import {
   BREAKEVEN,
   CONDITIONS,
-  COSTS,
+  CUSTOM_SECTIONS,
   DISTANCE_LIMITS,
   ENTRY_TRIGGERS,
+  INSTRUMENT,
+  MAX_INSTRUMENTS,
   NO_TRADE_OTHER_TYPES,
   OPTIONAL_PARAMS,
   PARTIAL,
@@ -29,7 +31,6 @@ import {
  * clock, network or randomness.
  */
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
-const PAIR = /^[A-Z]{3}\/[A-Z]{3}$/
 const LABEL: Record<string, string> = {
   period: 'period', fast: 'fast average', slow: 'slow average', within_bars: 'number of candles', strength: 'swing strength',
   tolerance: 'tolerance', value: 'value', ratio: 'body ratio', wick_ratio: 'wick ratio', min_range_atr: 'minimum range',
@@ -251,7 +252,10 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
   const report = new Report()
   const rules = version.rules
   const risk = rec(version.risk_plan)
-  const costs = rec(version.cost_model)
+  const custom = Object.fromEntries(CUSTOM_SECTIONS.map((s) => [s, Array.isArray(rules.custom?.[s]) ? rules.custom![s]! : []])) as Record<
+    (typeof CUSTOM_SECTIONS)[number],
+    Condition[]
+  >
 
   const trimmed = (name ?? '').trim()
   if (trimmed.length < 3 || trimmed.length > 60) report.fail('NAME_MISSING', 'name', 'This strategy has no name yet.', 'name')
@@ -260,8 +264,10 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
   const market = rules.market ?? { instruments: [], timeframes: [], sessions: [] }
   const instruments = (market.instruments ?? []).filter((p) => typeof p === 'string')
   const tfs: string[] = market.timeframes ?? []
-  if (instruments.length < 1 || instruments.length > 6 || instruments.some((p) => !PAIR.test(p))) {
-    report.fail('MARKET_NO_INSTRUMENT', 'market.instruments', instruments.length ? 'Choose up to six pairs, like EUR/USD.' : 'No pairs chosen.', 'market')
+  if (!instruments.length) {
+    report.fail('MARKET_NO_INSTRUMENT', 'market.instruments', 'No markets chosen.', 'market')
+  } else if (instruments.length > MAX_INSTRUMENTS || instruments.some((p) => !INSTRUMENT.test(p))) {
+    report.fail('MARKET_NO_INSTRUMENT', 'market.instruments', `Choose up to ${MAX_INSTRUMENTS} markets, written like EUR/USD, XAU/USD or NAS100.`, 'market')
   }
   if (tfs.length < 1 || tfs.length > 3 || new Set(tfs).size !== tfs.length || tfs.some((tf) => !(tf in TF_RANK))) {
     report.fail('MARKET_NO_TIMEFRAME', 'market.timeframes', tfs.length ? 'Choose one to three different timeframes.' : 'No timeframe chosen.', 'market')
@@ -300,7 +306,7 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
   const entry = rules.entry
   const trigger = rec(entry?.trigger)
   if (!entry || !(String(trigger.type) in ENTRY_TRIGGERS)) {
-    report.fail('ENTRY_MISSING', 'entry', "There's no entry rule yet.", 'entry')
+    if (!custom.entry.length) report.fail('ENTRY_MISSING', 'entry', "There's no entry rule yet.", 'entry')
   } else {
     const etf = entry.timeframe as string
     const lower = conds
@@ -319,7 +325,7 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
   const stop = rules.stop
   const rule = rec(stop?.rule)
   if (!stop || !(String(rule.type) in STOP_RULES)) {
-    report.fail('STOP_MISSING', 'stop', "There's no initial stop. Every trade needs one before it opens.", 'stop')
+    if (!custom.stop.length) report.fail('STOP_MISSING', 'stop', "There's no initial stop. Every trade needs one before it opens.", 'stop')
   } else {
     checkParams(report, STOP_RULES[String(rule.type)], rule, 'stop.rule', 'stop', 'STOP_PARAM', 'STOP_PARAM')
     if (stop.skip_if_wider_than != null && checkParam({ kind: 'distance' }, stop.skip_if_wider_than)) {
@@ -337,9 +343,12 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
   // Exit
   const exit = rules.exit
   const target = rec(exit?.target)
-  if (!exit || !(String(target.type) in TARGETS) || (target.type === 'none' && !exit.trailing && !exit.time_exit)) {
-    report.fail('EXIT_MISSING', 'exit', 'Nothing closes a winning trade: no target, trailing stop or time exit.', 'exit')
-  } else {
+  const structuredExit = !!exit && String(target.type) in TARGETS
+  const closes = structuredExit && (target.type !== 'none' || !!exit.trailing || !!exit.time_exit)
+  if (!closes && !custom.exit.length) {
+    report.fail('EXIT_MISSING', 'exit', 'Nothing closes a winning trade: no target, trailing stop, time exit or rule of your own.', 'exit')
+  }
+  if (exit && structuredExit) {
     checkParams(report, TARGETS[String(target.type)], target, 'exit.target', 'exit', 'EXIT_PARAM', 'EXIT_PARAM')
     if (exit.breakeven) checkParams(report, BREAKEVEN, exit.breakeven, 'exit.breakeven', 'exit', 'EXIT_PARAM', 'EXIT_PARAM')
     if (exit.partial) checkParams(report, PARTIAL, exit.partial, 'exit.partial', 'exit', 'EXIT_PARAM', 'EXIT_PARAM')
@@ -387,20 +396,6 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
     report.warn('W_CURRENCY_RISK_HIGH', 'risk_plan.max_currency_risk_pct', `Up to ${fmt(risk.max_currency_risk_pct)}% can ride on one currency at once.`, 'risk')
   }
 
-  // Costs
-  for (const pair of instruments) {
-    const row = costs[pair]
-    if (!row || typeof row !== 'object' || Object.entries(COSTS).some(([k, spec]) => checkParam(spec, rec(row)[k]))) {
-      report.fail('COSTS_MISSING', `cost_model.${pair}`, `${pair} has no costs set.`, 'costs')
-      continue
-    }
-    const r = rec(row)
-    if ((r.spread_pips as number) + (r.slippage_pips as number) <= 0) {
-      report.fail('COSTS_ZERO', `cost_model.${pair}`, `${pair} has no spread or slippage, so tests would show results no account could get.`, 'costs')
-    }
-    if (r.placeholder) report.warn('W_COSTS_PLACEHOLDER', `cost_model.${pair}`, `${pair} still uses placeholder costs.`, 'costs')
-  }
-
   // No-trade rules
   const noTrade = rules.no_trade ?? { news: { enabled: false }, avoid_rollover: false, other: [] }
   const news = noTrade.news ?? { enabled: false }
@@ -428,12 +423,17 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
     condition(report, c, path, tfs, 'no_trade')
   })
 
-  // Examples (setup conditions only)
-  conds.forEach((c, i) => {
-    const mine = examples.filter((e) => e.rule_key === c.id)
-    if (!mine.some((e) => e.valid)) report.fail('EXAMPLES_VALID_MISSING', `examples.${c.id}`, `Condition ${i + 1} has no example of a chart where it's true.`, 'examples')
-    if (!mine.some((e) => e.valid === false)) report.fail('EXAMPLES_INVALID_MISSING', `examples.${c.id}`, `Condition ${i + 1} has no example of a chart where it's false.`, 'examples')
-  })
+  // Rules in the trader's own words, per section
+  for (const section of CUSTOM_SECTIONS) {
+    custom[section].forEach((c, i) => {
+      const path = `custom.${section}[${i}]`
+      if (c.type !== 'free_text') report.fail('CUSTOM_RULE_TYPE', path, 'Rules added here are written in your own words.', section)
+      else condition(report, c, path, tfs, section)
+    })
+  }
+
+  // Examples are optional: they help, but no longer block Gate 3.
+  void examples
 
   // Low timeframes
   if (tfs.length && tfs.every((tf) => tf in TF_RANK)) {
@@ -441,7 +441,8 @@ export function checkRulebook(name: string, version: VersionDoc, examples: Examp
     if (low === 'M5' || low === 'M15') report.warn('W_LOW_TF', 'market.timeframes', `On ${low} charts, the spread is a bigger share of each stop.`, 'market')
   }
 
-  const texts = [...conds, ...(noTrade.other ?? [])].filter((c) => c.type === 'free_text')
+  const own = CUSTOM_SECTIONS.flatMap((s) => custom[s])
+  const texts = [...conds, ...(noTrade.other ?? []), ...own].filter((c) => c.type === 'free_text')
   const kept = texts.some((c) => String(rec(c.params.override).reason ?? '').trim().length >= 10)
   return { passed: !report.items.some((i) => i.severity === 'fail'), kind: kept ? 'discretionary' : 'mechanical', items: report.items }
 }

@@ -193,8 +193,3 @@ export const SESSION_LABEL: Record<string, string> = {
   asia: 'Asia', london: 'London', overlap: 'London–New York', new_york: 'New York', off: 'After hours',
 }
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-
-export const INSTRUMENTS = [
-  'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'USD/CAD', 'NZD/USD',
-  'EUR/GBP', 'EUR/JPY', 'GBP/JPY', 'EUR/CHF', 'AUD/JPY', 'EUR/AUD', 'GBP/CHF', 'CAD/JPY', 'AUD/NZD',
-]

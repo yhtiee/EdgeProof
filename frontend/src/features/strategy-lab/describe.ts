@@ -1,5 +1,5 @@
 import { TF_WORDS } from './fit'
-import type { Condition, CostRow, Distance, Rules, RiskPlan, Timeframe } from './types'
+import type { Condition, Distance, Rules, RiskPlan, Timeframe } from './types'
 
 /**
  * Plain-language sentences for every part of a rulebook: the live preview,
@@ -195,12 +195,6 @@ export function describeRisk(r: RiskPlan): string[] {
     `At most ${n(r.max_open_trades)} open trades and ${n(r.max_trades_per_day)} trades a day; at most ${n(r.max_currency_risk_pct)}% on one currency.`,
     `After ${n(r.losing_streak?.losses)} losses in a row, ${action}.`,
   ]
-}
-
-export function describeCosts(pair: string, c: CostRow | undefined): string {
-  if (!c) return `${pair}: no costs set.`
-  const pips = (v: number) => `${n(v)} ${v === 1 ? 'pip' : 'pips'}`
-  return `${pair}: spread ${pips(c.spread_pips)}, commission $${n(c.commission_per_lot)} a lot, slippage ${pips(c.slippage_pips)} (${n(c.news_slippage_pips)} in news)${c.placeholder ? ' · placeholder' : ''}.`
 }
 
 export function describeNoTrade(rules: Rules): string[] {

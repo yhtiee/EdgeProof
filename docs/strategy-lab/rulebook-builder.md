@@ -6,7 +6,9 @@
 
 ## 1. Summary
 
-1. Users write their **own** rulebook in ten short steps (name, market, setup, entry, stop, exit, risk, costs, no-trade rules, examples), then a clarity checklist. Drafts save on the device first and sync.
+> **Update, 2 Dec 2026.** The Costs step was removed: `cost_model` stays in the document for old versions but nothing checks it. Examples are optional and no longer block Gate 3. Markets take any symbol (forex, metals, indices, crypto, stocks), up to 20. Every section has an optional list of rules in the trader's own words (§2.8). Sections below that describe costs or required examples are historical.
+
+1. Users write their **own** rulebook in nine short steps (name, market, setup, entry, stop, exit, risk, no-trade rules, optional examples), then a clarity checklist. Drafts save on the device first and sync.
 2. Setup rules are built from **12 typed building blocks** with objective definitions (moving averages, structure, prior-day and swing levels, three candle patterns, RSI, MACD, ATR, candle size, time windows, distance); anything else is free text, which the builder questions and which makes the version **discretionary** if kept.
 3. **Clarity checks are code** (one TypeScript copy for instant feedback, one Python copy that decides **Gate 3**), tested against the same twelve fixtures; 28 checks block the gate, 11 only teach.
 4. Passing Gate 3 **locks** the version; later edits create version 2, 3, … with a required reason. Trades in the journal attach to a version, and its risk plan drives journal warnings (SL-8).
@@ -188,7 +190,7 @@ Matched case-insensitively as whole words or phrases in free-text setup conditio
 - A version is **mechanical** when every setup condition and every no-trade rule is a structured block.
 - A version is **discretionary** when it keeps at least one `free_text` rule **with a recorded override**: the user saw the "can this be structured?" prompt and chose "Keep as written", with a reason (10–280 characters). This is the SL-5 override.
 - Free text that contains a banned word **can't** be kept by override; it must be reworded first. The override records a choice to stay discretionary, not permission to be vague.
-- Entry, stop, exit, risk and costs offer **structured options only**: there is no free text there, so those parts can never make a version discretionary.
+- Market, entry, stop, exit and risk each take optional rules in the trader's own words (`rules.custom.{section}`, up to six each). They follow the same free-text checks and override; a kept one makes the version discretionary. An own-words entry, stop or exit rule can stand in for the structured choice.
 - **Making free text mechanical:** the builder scans the text for known terms (EMA, SMA, RSI, MACD, ATR, engulfing, pin bar, inside bar, swing, high, low, session names, times) and offers the matching block pre-filled with whatever numbers it found ("Your rule mentions 'RSI 30'. Use the RSI block: RSI(14) crosses above 30?"). The user confirms; the free text is then removed.
 
 ### 2.9 Flagged and left out
@@ -220,7 +222,7 @@ Twelve **teaching fixtures** in `docs/strategy-lab/fixtures/`, each labelled `"t
 | `08-pin-bar-discretionary.json` | Pin bar + free text kept by override | **discretionary**, no fails |
 | `09-flawed-vague-words.json` | Free text with banned words | fails `FREE_TEXT_VAGUE`, `FREE_TEXT_UNRESOLVED` |
 | `10-flawed-missing-stop.json` | No stop rule | fails `STOP_MISSING` |
-| `11-flawed-ignored-costs.json` | Zero costs and a missing cost row | fails `COSTS_ZERO`, `COSTS_MISSING` |
+| `11-flawed-custom-rules.json` | Gold and an index; entry and stop in own words, stop has no reason | fails `FREE_TEXT_UNRESOLVED`; discretionary |
 | `12-flawed-conflicting.json` | Contradictory conditions | fails `COND_CONFLICT` |
 
 ---
@@ -308,7 +310,7 @@ export type CostModel = Record<string, {   // key: instrument, e.g. "EUR/USD"
 | Code | Severity | Rule | Message (describes, doesn't instruct) | Path |
 |---|---|---|---|---|
 | `NAME_MISSING` | fail | Strategy has a name (3–60 chars) | "This strategy has no name yet." | `name` |
-| `MARKET_NO_INSTRUMENT` | fail | 1–6 instruments | "No pairs chosen." | `market.instruments` |
+| `MARKET_NO_INSTRUMENT` | fail | 1–20 instruments, any symbol like `EUR/USD`, `XAU/USD`, `NAS100`, `AAPL` | "No markets chosen." | `market.instruments` |
 | `MARKET_NO_TIMEFRAME` | fail | 1–3 distinct timeframes | "No timeframe chosen." | `market.timeframes` |
 | `MARKET_NO_SESSION` | fail | ≥ 1 session | "No trading session chosen." | `market.sessions` |
 | `SETUP_EMPTY` | fail | ≥ 1 setup condition | "The setup has no conditions, so any candle would qualify." | `setup.conditions` |
@@ -320,27 +322,23 @@ export type CostModel = Record<string, {   // key: instrument, e.g. "EUR/USD"
 | `FREE_TEXT_TOO_SHORT` | fail | Free text 15–280 chars | "This rule is too short to follow: {n} characters." | `…params.text` |
 | `FREE_TEXT_VAGUE` | fail | No banned word or phrase (2.7) | "Your rule uses '{word}'. {question}" | `…params.text` |
 | `FREE_TEXT_UNRESOLVED` | fail | Free text either converted or kept with an override reason | "This rule is written in your own words and has no override recorded. It can become a building block, or be kept as written with a reason." | `…params` |
-| `ENTRY_MISSING` | fail | Entry trigger chosen | "There's no entry rule yet." | `entry` |
+| `CUSTOM_RULE_TYPE` | fail | Rules under `custom.{section}` are `free_text` | "Rules added here are written in your own words." | `custom.{section}[i]` |
+| `ENTRY_MISSING` | fail | Entry trigger chosen, or an own-words entry rule | "There's no entry rule yet." | `entry` |
 | `ENTRY_TIMEFRAME` | fail | Entry timeframe is a market timeframe and no condition uses a lower one | "The entry uses {tf}, but a condition uses a lower timeframe, {low}." | `entry.timeframe` |
 | `ENTRY_PARAM` | fail | Entry parameters in range | "{param} is outside {min}–{max}." | `entry.trigger.{p}` |
-| `STOP_MISSING` | fail | Initial stop rule chosen | "There's no initial stop. Every trade needs one before it opens." | `stop` |
+| `STOP_MISSING` | fail | Initial stop rule chosen, or an own-words stop rule | "There's no initial stop. Every trade needs one before it opens." | `stop` |
 | `STOP_PARAM` | fail | Stop parameters in range | "{param} is outside {min}–{max}." | `stop.rule.{p}` |
-| `EXIT_MISSING` | fail | A target, or a trailing stop or time exit when target is `none` | "Nothing closes a winning trade: no target, trailing stop or time exit." | `exit` |
+| `EXIT_MISSING` | fail | A target, or a trailing stop or time exit when target is `none`, or an own-words exit rule | "Nothing closes a winning trade: no target, trailing stop, time exit or rule of your own." | `exit` |
 | `EXIT_ORDER` | fail | Breakeven and partial levels sit below an R-multiple target | "The partial close at +{a}R comes after the +{t}R target." | `exit.partial.at_r` |
 | `EXIT_PARAM` | fail | Target, management and time-exit parameters in range | "{param} is outside {min}–{max}." | `exit.{part}.{p}` |
 | `NOTRADE_PARAM` | fail | News minutes 0–240, spread limit 0.1–50 pips, Friday time HH:MM, other rules are time windows or free text | "News windows are 0–240 minutes either side." | `no_trade.{field}` |
 | `RISK_INCOMPLETE` | fail | Every risk field filled and in range (2.5) | "{field} is missing or outside {min}–{max}." | `risk_plan.{f}` |
 | `RISK_LIMITS_ORDER` | fail | weekly ≥ daily loss limit; daily ≥ 1R | "The weekly loss limit ({w}R) is lower than the daily one ({d}R)." | `risk_plan.weekly_loss_r` |
-| `COSTS_MISSING` | fail | Every instrument has a cost row | "{pair} has no costs set." | `cost_model.{pair}` |
-| `COSTS_ZERO` | fail | Spread + slippage > 0 for every instrument | "{pair} has no spread or slippage, so tests would show results no account could get." | `cost_model.{pair}` |
-| `EXAMPLES_VALID_MISSING` | fail | Each setup condition has ≥ 1 valid example | "'{rule}' has no example of a chart where it's true." | `examples.{id}` |
-| `EXAMPLES_INVALID_MISSING` | fail | Each setup condition has ≥ 1 invalid example | "'{rule}' has no example of a chart where it's false." | `examples.{id}` |
 | `W_RISK_ABOVE_1` | warn | risk_pct > 1 | "Each trade risks {r}%. Twenty losses in a row would leave about {left}% of the account." | `risk_plan.risk_pct` |
 | `W_MANY_CONDITIONS` | warn | > 5 setup conditions | "The setup has {n} conditions. Each extra filter is another chance to fit past noise." | `setup.conditions` |
 | `W_STOP_NO_BUFFER` | warn | swing or setup-candle stop with 0 buffer | "Your stop rule has no buffer, so the spread alone can reach it." | `stop.rule.buffer` |
 | `W_STOP_FIXED` | warn | fixed-pip stop | "A fixed {p}-pip stop is the same in quiet and busy markets." | `stop.rule` |
 | `W_TARGET_BELOW_1R` | warn | R target < 1 | "The target is +{r}R; the break-even win rate before costs is {be}%." | `exit.target.r` |
-| `W_COSTS_PLACEHOLDER` | warn | any cost row still `placeholder` | "{pair} still uses placeholder costs." | `cost_model.{pair}` |
 | `W_NO_NEWS_RULE` | warn | news window off | "There's no news window, so trades can open into high-impact releases." | `no_trade.news` |
 | `W_LOW_TF` | warn | lowest timeframe M5 or M15 | "On {tf} charts, the spread is a bigger share of each stop." | `market.timeframes` |
 | `W_WINDOW_OUTSIDE_SESSION` | warn | a time window overlaps none of the chosen sessions in either winter or summer time (fixed offsets: London 0/+1, New York −5/−4, Tokyo +9; no clock, so the engine stays pure) | "The {from}–{to} window falls outside the sessions you chose." | condition path |
@@ -489,7 +487,7 @@ Lab (list) ──"New strategy"──▶ [Level 2 not passed → locked card: "D
      │                         [5 active → limit state: archive one first]
      ▼
 1 Name & idea → 2 Market → 3 Setup ⇄ (condition picker sheet) → 4 Entry → 5 Stop → 6 Exit
-     → 7 Risk → 8 Costs → 9 No-trade rules → 10 Examples → Check (clarity checklist)
+     → 7 Risk → 8 No-trade rules → 9 Examples (optional) → Check (clarity checklist)
                                    │                                  │
      free-text rule ──▶ "Can this be structured?" ──▶ convert to block    every fail has "Fix" → jumps to step + field
                           └──▶ "Keep as written" + reason → discretionary label

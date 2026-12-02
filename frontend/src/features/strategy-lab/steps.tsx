@@ -1,18 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { Button, CheckboxRow, Field, Segmented } from '../../components/ui'
-import { INSTRUMENTS } from '../journal/api'
 import { ConditionCard } from './ConditionCard'
 import { ConditionPicker } from './ConditionPicker'
-import { describeCosts } from './describe'
 import { OPTION, SESSION_LABEL, TF_LABEL } from './labels'
 import { ParamField } from './ParamField'
-import type { Condition, ConditionType, CostRow, Rules, RiskPlan, Session, Timeframe, VersionDoc } from './types'
+import type { Condition, ConditionType, CustomSection, Rules, RiskPlan, Session, Timeframe, VersionDoc } from './types'
 import {
   BLOCK,
   BREAKEVEN,
-  COSTS,
+  CUSTOM_SECTIONS,
   ENTRY_TRIGGERS,
+  INSTRUMENT,
+  MARKET_PRESETS,
+  MAX_CUSTOM_RULES,
+  MAX_INSTRUMENTS,
   PARTIAL,
   RISK,
   SESSIONS,
@@ -23,7 +25,8 @@ import {
   TIME_EXITS,
   TIMEFRAMES,
   TRAILING,
-  defaultCosts,
+  customRules,
+  normalizeSymbol,
 } from './vocabulary'
 
 /**
@@ -69,6 +72,15 @@ export function Section({ title, description, children }: { title?: string; desc
       {description && <p className="-mt-2 text-small text-muted">{description}</p>}
       {children}
     </section>
+  )
+}
+
+/** Removes a structured choice, e.g. when a rule in the trader's own words replaces it. */
+function ClearChoice({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <button type="button" onClick={onClear} className="-mt-2 min-h-11 w-fit text-small font-semibold text-muted underline underline-offset-2 hover:text-text">
+      {label}
+    </button>
   )
 }
 
@@ -173,45 +185,69 @@ export function NameStep({ doc, update, readOnly, name, onRename, errors }: Step
 
 /* ---------------- Market ---------------- */
 
-export function MarketStep({ doc, update, errors, readOnly }: StepProps) {
+export function MarketStep(props: StepProps) {
+  const { doc, update, errors, readOnly } = props
   const m = doc.rules.market
   const [custom, setCustom] = useState('')
-  const togglePair = (pair: string) =>
-    update((d) => {
-      const has = d.rules.market.instruments.includes(pair)
-      const instruments = has ? d.rules.market.instruments.filter((p) => p !== pair) : [...d.rules.market.instruments, pair]
-      const cost_model = { ...d.cost_model }
-      if (has) delete cost_model[pair]
-      else cost_model[pair] ??= defaultCosts(pair)
-      return { ...d, cost_model, rules: { ...d.rules, market: { ...d.rules.market, instruments } } }
+  const [customError, setCustomError] = useState<string | null>(null)
+  const toggle = (symbol: string) =>
+    setRules(update, (r) => {
+      const has = r.market.instruments.includes(symbol)
+      const instruments = has ? r.market.instruments.filter((p) => p !== symbol) : [...r.market.instruments, symbol]
+      return { ...r, market: { ...r.market, instruments } }
     })
-  const pairs = [...new Set([...INSTRUMENTS, ...m.instruments])]
+  const preset = new Set(MARKET_PRESETS.flatMap((g) => g.symbols))
+  const typed = m.instruments.filter((p) => !preset.has(p))
+  const full = m.instruments.length >= MAX_INSTRUMENTS
   return (
     <div className="grid gap-8">
-      <Chips
-        legend="Pairs"
-        helper="Up to six. Each pair gets its own costs in the Costs step."
-        values={pairs}
-        selected={m.instruments}
-        label={(p) => p}
-        onToggle={togglePair}
-        path="market.instruments"
-        readOnly={readOnly}
-        error={errors['market.instruments']}
-      />
+      <fieldset data-path="market.instruments" tabIndex={-1} className="grid gap-4 outline-none">
+        <legend className="mb-1 text-small font-semibold">Markets</legend>
+        <p className="-mt-3 text-caption text-subtle">
+          Pick any you trade, up to {MAX_INSTRUMENTS}: forex, metals, indices, crypto or stocks. Not listed? Type it below.
+        </p>
+        {[...MARKET_PRESETS, ...(typed.length ? [{ group: 'Your own', symbols: typed }] : [])].map((g) => (
+          <Chips
+            key={g.group}
+            legend={g.group}
+            values={g.symbols}
+            selected={m.instruments}
+            label={(p) => p}
+            onToggle={(p) => (m.instruments.includes(p) || !full) && toggle(p)}
+            path={`market.instruments.${g.group}`}
+            readOnly={readOnly}
+          />
+        ))}
+        {errors['market.instruments'] && <p className="text-caption text-danger">{errors['market.instruments']}</p>}
+      </fieldset>
       {!readOnly && (
         <form
-          className="-mt-4 flex items-end gap-2"
+          className="-mt-4 flex items-start gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            const v = custom.trim().toUpperCase().replace(/^([A-Z]{3})([A-Z]{3})$/, '$1/$2')
-            if (/^[A-Z]{3}\/[A-Z]{3}$/.test(v) && !m.instruments.includes(v)) togglePair(v)
+            const v = normalizeSymbol(custom)
+            if (!v) return
+            if (!INSTRUMENT.test(v)) return setCustomError('Use letters, numbers and / . - _ only, like XAU/USD, NAS100 or AAPL.')
+            if (m.instruments.includes(v)) return setCustomError(`${v} is already chosen.`)
+            if (full) return setCustomError(`Up to ${MAX_INSTRUMENTS} markets.`)
+            toggle(v)
             setCustom('')
+            setCustomError(null)
           }}
         >
-          <Field label="Another pair" placeholder="e.g. USD/ZAR" value={custom} onChange={(e) => setCustom(e.target.value)} />
-          <Button type="submit" variant="secondary">
-            Add pair
+          <Field
+            label="Another market"
+            placeholder="e.g. USD/ZAR, GER40, TSLA"
+            value={custom}
+            maxLength={20}
+            error={customError ?? undefined}
+            onChange={(e) => {
+              setCustom(e.target.value)
+              setCustomError(null)
+            }}
+          />
+          <Button type="submit" variant="secondary" className="mt-6">
+            Add market
           </Button>
         </form>
       )}
@@ -248,6 +284,7 @@ export function MarketStep({ doc, update, errors, readOnly }: StepProps) {
         readOnly={readOnly}
         error={errors['market.sessions']}
       />
+      <OwnRules {...props} section="market" description="Anything else about where or when you trade, like a minimum daily range or markets you skip." />
     </div>
   )
 }
@@ -259,16 +296,19 @@ export function nextConditionId(conds: Condition[]) {
   return `c${n + 1}`
 }
 
-function ConditionList({ list, base, doc, errors, readOnly, setList, allowed }: StepProps & {
+const allConditions = (r: Rules) => [...r.setup.conditions, ...r.no_trade.other, ...CUSTOM_SECTIONS.flatMap((s) => customRules(r, s))]
+
+function ConditionList({ list, base, doc, errors, readOnly, setList, allowed, max }: StepProps & {
   list: Condition[]
   base: string
   setList: (fn: (list: Condition[]) => Condition[]) => void
   allowed?: ConditionType[]
+  max?: number
 }) {
   const [picker, setPicker] = useState(false)
   const tfs = doc.rules.market.timeframes
   const add = (type: ConditionType) =>
-    setList((l) => [...l, { id: nextConditionId([...doc.rules.setup.conditions, ...doc.rules.no_trade.other]), type, timeframe: tfs.at(-1) ?? null, params: structuredClone(BLOCK[type].defaults) }])
+    setList((l) => [...l, { id: nextConditionId(allConditions(doc.rules)), type, timeframe: tfs.at(-1) ?? null, params: structuredClone(BLOCK[type].defaults) }])
   return (
     <div className="grid gap-3">
       {list.map((c, i) => (
@@ -286,10 +326,11 @@ function ConditionList({ list, base, doc, errors, readOnly, setList, allowed }: 
         />
       ))}
       {!readOnly &&
+        (max === undefined || list.length < max) &&
         (allowed ? (
           <div className="flex flex-wrap gap-2">
             {allowed.map((t) => (
-              <Button key={t} variant="secondary" onClick={() => add(t)}>
+              <Button key={t} variant="secondary" className="w-fit" onClick={() => add(t)} data-path={base}>
                 <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
                 {t === 'time_window' ? 'Add a time window' : 'Add a rule in my own words'}
               </Button>
@@ -331,6 +372,26 @@ export function SetupStep(props: StepProps) {
   )
 }
 
+/* ---------------- Rules in my own words (every section) ---------------- */
+
+export function OwnRules(props: StepProps & { section: CustomSection; description: string }) {
+  const { section, description, update } = props
+  const list = customRules(props.doc.rules, section)
+  if (props.readOnly && !list.length) return null
+  return (
+    <Section title="Rules in my own words" description={`Optional. ${description} Kept rules make this version discretionary.`}>
+      <ConditionList
+        {...props}
+        list={list}
+        base={`custom.${section}`}
+        allowed={['free_text']}
+        max={MAX_CUSTOM_RULES}
+        setList={(fn) => setRules(update, (r) => ({ ...r, custom: { ...r.custom, [section]: fn(customRules(r, section)) } }))}
+      />
+    </Section>
+  )
+}
+
 /* ---------------- Entry, stop, exit ---------------- */
 
 function Params({ specs, values, base, onChange, errors, readOnly }: {
@@ -352,7 +413,8 @@ function Params({ specs, values, base, onChange, errors, readOnly }: {
   )
 }
 
-export function EntryStep({ doc, update, errors, readOnly }: StepProps) {
+export function EntryStep(props: StepProps) {
+  const { doc, update, errors, readOnly } = props
   const entry = doc.rules.entry
   const tfs = doc.rules.market.timeframes
   const trigger = (entry?.trigger ?? {}) as Record<string, unknown> & { type?: string }
@@ -390,11 +452,14 @@ export function EntryStep({ doc, update, errors, readOnly }: StepProps) {
           />
         </>
       )}
+      {entry && !readOnly && <ClearChoice label="Clear the order type" onClear={() => setRules(update, (r) => ({ ...r, entry: null }))} />}
+      <OwnRules {...props} section="entry" description="How you get in if none of the orders above fits, or an extra entry rule." />
     </div>
   )
 }
 
-export function StopStep({ doc, update, errors, readOnly }: StepProps) {
+export function StopStep(props: StepProps) {
+  const { doc, update, errors, readOnly } = props
   const stop = doc.rules.stop
   const rule = (stop?.rule ?? {}) as Record<string, unknown> & { type?: string }
   return (
@@ -437,11 +502,14 @@ export function StopStep({ doc, update, errors, readOnly }: StepProps) {
           )}
         </>
       )}
+      {stop && !readOnly && <ClearChoice label="Clear the stop type" onClear={() => setRules(update, (r) => ({ ...r, stop: null }))} />}
+      <OwnRules {...props} section="stop" description="Where your stop goes if none of the options above fits, or an extra stop rule." />
     </div>
   )
 }
 
-export function ExitStep({ doc, update, errors, readOnly }: StepProps) {
+export function ExitStep(props: StepProps) {
+  const { doc, update, errors, readOnly } = props
   const exit = doc.rules.exit
   const target = (exit?.target ?? {}) as Record<string, unknown> & { type?: string }
   const setExit = (fn: (x: NonNullable<Rules['exit']>) => NonNullable<Rules['exit']>) => setRules(update, (r) => ({ ...r, exit: fn(r.exit!) }))
@@ -481,6 +549,8 @@ export function ExitStep({ doc, update, errors, readOnly }: StepProps) {
           </Section>
         </>
       )}
+      {exit && !readOnly && <ClearChoice label="Clear the target and management" onClear={() => setRules(update, (r) => ({ ...r, exit: null }))} />}
+      <OwnRules {...props} section="exit" description="How you take profit or manage the trade if the options above don't cover it." />
     </div>
   )
 }
@@ -497,7 +567,8 @@ const RISK_LABEL: Record<keyof Omit<RiskPlan, 'losing_streak'>, [string, string]
   max_currency_risk_pct: ['Most risk on one currency (%)', 'EUR/USD and GBP/USD buys are both dollar sells.'],
 }
 
-export function RiskStep({ doc, update, errors, readOnly }: StepProps) {
+export function RiskStep(props: StepProps) {
+  const { doc, update, errors, readOnly } = props
   const r = doc.risk_plan
   const set = (k: string, v: unknown) => update((d) => ({ ...d, risk_plan: { ...d.risk_plan, [k]: v } }))
   return (
@@ -513,54 +584,7 @@ export function RiskStep({ doc, update, errors, readOnly }: StepProps) {
           <ParamField name="action" label="Then" spec={{ kind: 'enum', values: STREAK_ACTIONS }} value={r.losing_streak?.action} path="risk_plan.losing_streak.action" readOnly={readOnly} onChange={(v) => set('losing_streak', { ...r.losing_streak, action: v })} />
         </div>
       </Section>
-    </div>
-  )
-}
-
-/* ---------------- Costs ---------------- */
-
-const COST_LABEL: Record<keyof Omit<CostRow, 'placeholder'>, string> = {
-  spread_pips: 'Spread (pips)', commission_per_lot: 'Commission ($ per lot, round trip)', slippage_pips: 'Slippage (pips)',
-  news_slippage_pips: 'Slippage in news windows (pips)', swap_long: 'Swap per night, buys ($ per lot)', swap_short: 'Swap per night, sells ($ per lot)',
-}
-
-export function CostsStep({ doc, update, errors, readOnly }: StepProps) {
-  const pairs = doc.rules.market.instruments
-  if (!pairs.length) return <p className="text-body text-muted">Choose pairs in the Market step; each gets a row of costs here.</p>
-  const setRow = (pair: string, patch: Partial<CostRow>) =>
-    update((d) => ({ ...d, cost_model: { ...d.cost_model, [pair]: { ...(d.cost_model[pair] ?? defaultCosts(pair)), ...patch } } }))
-  return (
-    <div className="grid gap-6">
-      {pairs.map((pair) => {
-        const row = doc.cost_model[pair]
-        return (
-          <fieldset key={pair} data-path={`cost_model.${pair}`} tabIndex={-1} className="grid gap-4 rounded-lg border border-border bg-surface p-4 outline-none">
-            <legend className="sr-only">{pair}</legend>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="font-mono text-body font-semibold">{pair}</p>
-              {row?.placeholder && <p className="text-caption text-warning">Placeholder. Replace with your broker’s figures.</p>}
-            </div>
-            {!row ? (
-              <Button variant="secondary" className="w-fit" onClick={() => setRow(pair, {})}>
-                Add costs for {pair}
-              </Button>
-            ) : (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {(Object.keys(COSTS) as (keyof typeof COSTS)[]).map((k) => (
-                    <ParamField key={k} name={k} spec={COSTS[k]} label={COST_LABEL[k]} helper="" value={row[k]} path={`cost_model.${pair}.${k}`} readOnly={readOnly} onChange={(v) => setRow(pair, { [k]: v as number, placeholder: false })} />
-                  ))}
-                </div>
-                {row.placeholder && !readOnly && (
-                  <CheckboxRow label="These are my broker's figures" checked={false} onChange={() => setRow(pair, { placeholder: false })} />
-                )}
-              </>
-            )}
-            {errors[`cost_model.${pair}`] && <p className="text-caption text-danger">{errors[`cost_model.${pair}`]}</p>}
-            <p className="text-caption text-subtle">{describeCosts(pair, row)}</p>
-          </fieldset>
-        )
-      })}
+      <OwnRules {...props} section="risk" description="Any other money rule, like a smaller size on Fridays." />
     </div>
   )
 }

@@ -49,6 +49,47 @@ describe('clarity engine parity with the server', () => {
       expect(fails).toContain(code)
     }
   })
+
+  const base = () => structuredClone(FIXTURES.find((f) => f.fixture === '01-trend-pullback-ema')!)
+  const own = (id: string, text: string, reason = 'I trade this rule by hand.'): Condition => ({
+    id, type: 'free_text', timeframe: null, params: { text, override: { reason } },
+  })
+
+  it('treats examples and costs as optional', () => {
+    const f = base()
+    f.version.cost_model = {}
+    const report = checkRulebook(f.name, f.version, [])
+    expect(report.passed).toBe(true)
+    expect(report.items.some((i) => i.fix === ('examples' as string))).toBe(false)
+  })
+
+  it.each(['XAU/USD', 'NAS100', 'BTC/USD', 'AAPL', 'US30', 'BRK.B', 'USD/ZAR'])('accepts the market %s', (symbol) => {
+    const f = base()
+    f.version.rules.market.instruments = [symbol]
+    expect(codes(checkRulebook(f.name, f.version, f.examples).items, 'fail')).not.toContain('MARKET_NO_INSTRUMENT')
+  })
+
+  it('lets rules in your own words stand in for entry, stop and exit', () => {
+    const f = base()
+    const r = f.version.rules
+    r.entry = r.stop = r.exit = null
+    r.custom = {
+      entry: [own('c8', 'Enter on the open of the candle after the setup closes.')],
+      stop: [own('c9', 'Stop goes 10 pips below the low of the setup candle.')],
+      exit: [own('c10', 'Close the whole trade at the next 4-hour swing high.')],
+    }
+    const report = checkRulebook(f.name, f.version, f.examples)
+    expect(report.passed).toBe(true)
+    expect(report.kind).toBe('discretionary')
+  })
+
+  it.each(['market', 'entry', 'stop', 'exit', 'risk'] as const)('checks own-words rules in %s', (section) => {
+    const f = base()
+    f.version.rules.custom = { [section]: [own('c8', 'Only when it feels strong', '')] }
+    const mine = checkRulebook(f.name, f.version, f.examples).items.filter((i) => i.path.startsWith(`custom.${section}[0]`))
+    expect(new Set(mine.map((i) => i.code))).toEqual(new Set(['FREE_TEXT_VAGUE', 'FREE_TEXT_UNRESOLVED']))
+    expect(mine.every((i) => i.fix === section)).toBe(true)
+  })
 })
 
 describe('banned words (same cases as the server)', () => {

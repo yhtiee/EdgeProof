@@ -14,6 +14,8 @@ from datetime import datetime
 
 import numpy as np
 
+from apps.testing.instruments import exposures
+
 BREAKEVEN_R = 0.1
 RESAMPLES = 10_000
 SEED = 20_241  # fixed so the same trades always give the same ranges
@@ -113,12 +115,12 @@ def clusters(records: list[TradeRecord]) -> int:
         return i
 
     for i, a in enumerate(items):
-        ccy_a = {a.instrument[:3], a.instrument[-3:]}
+        ccy_a = exposures(a.instrument)
         for j in range(i + 1, len(items)):
             b = items[j]
             if b.opened_at >= a.closed_at:
                 break
-            if ccy_a & {b.instrument[:3], b.instrument[-3:]}:
+            if ccy_a & exposures(b.instrument):
                 parent[find(j)] = find(i)
     return len({find(i) for i in range(len(items))})
 

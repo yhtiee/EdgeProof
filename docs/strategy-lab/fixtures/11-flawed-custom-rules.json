@@ -1,9 +1,9 @@
 {
-  "fixture": "11-flawed-ignored-costs",
+  "fixture": "11-flawed-custom-rules",
   "teachingFixture": true,
   "note": "Test data for the clarity engine. Not a recommended strategy.",
-  "style": "FLAWED: zero costs on one pair and none on the other",
-  "name": "Costs ignored",
+  "style": "FLAWED: entry and stop in the trader's own words, on gold and an index; the stop rule has no reason recorded",
+  "name": "Own-words entry and stop",
   "profile": {
     "weekly_hours": 10,
     "sessions": [
@@ -15,15 +15,15 @@
   "version": {
     "rules": {
       "schemaVersion": 1,
-      "idea": "Trend trades on the 4-hour chart, tested without costs.",
+      "idea": "Trend trades on gold and the Nasdaq, with an entry and stop written in my own words.",
       "direction": "long",
       "market": {
         "instruments": [
-          "EUR/USD",
-          "GBP/USD"
+          "XAU/USD",
+          "NAS100"
         ],
         "timeframes": [
-          "H4"
+          "H1"
         ],
         "sessions": [
           "london",
@@ -35,7 +35,7 @@
           {
             "id": "c1",
             "type": "price_vs_ma",
-            "timeframe": "H4",
+            "timeframe": "H1",
             "params": {
               "ma": "sma",
               "period": 100,
@@ -44,19 +44,8 @@
           }
         ]
       },
-      "entry": {
-        "timeframe": "H4",
-        "trigger": {
-          "type": "next_open"
-        }
-      },
-      "stop": {
-        "rule": {
-          "type": "atr",
-          "period": 14,
-          "multiple": 2
-        }
-      },
+      "entry": null,
+      "stop": null,
       "exit": {
         "target": {
           "type": "r_multiple",
@@ -72,6 +61,35 @@
         "avoid_rollover": true,
         "no_new_after_friday": "15:00",
         "other": []
+      },
+      "custom": {
+        "market": [],
+        "entry": [
+          {
+            "id": "c2",
+            "type": "free_text",
+            "timeframe": null,
+            "params": {
+              "text": "Enter at the open of the first 1-hour candle that closes back above the 20 EMA after touching it.",
+              "override": {
+                "reason": "I want to test this exactly as I trade it by hand.",
+                "recorded_at": "2026-12-01T09:00:00Z"
+              }
+            }
+          }
+        ],
+        "stop": [
+          {
+            "id": "c3",
+            "type": "free_text",
+            "timeframe": null,
+            "params": {
+              "text": "Stop goes below the lowest low of the last five 1-hour candles before entry."
+            }
+          }
+        ],
+        "exit": [],
+        "risk": []
       }
     },
     "risk_plan": {
@@ -87,17 +105,7 @@
         "action": "stop_day"
       }
     },
-    "cost_model": {
-      "EUR/USD": {
-        "spread_pips": 0,
-        "commission_per_lot": 0,
-        "slippage_pips": 0,
-        "news_slippage_pips": 0,
-        "swap_long": 0,
-        "swap_short": 0,
-        "placeholder": false
-      }
-    }
+    "cost_model": {}
   },
   "examples": [
     {
@@ -111,10 +119,9 @@
   ],
   "expected": {
     "passed": false,
-    "kind": "mechanical",
+    "kind": "discretionary",
     "fails": [
-      "COSTS_MISSING",
-      "COSTS_ZERO"
+      "FREE_TEXT_UNRESOLVED"
     ],
     "warns": [],
     "fit": []

@@ -1,7 +1,7 @@
 """
 The rulebook vocabulary (docs/strategy-lab/rulebook-builder.md §2): every
 building block, its parameters and their allowed ranges, plus the options for
-entry, stop, exit, risk and costs. The clarity engine, the JSON Schema and the
+entry, stop, exit and risk. The clarity engine, the JSON Schema and the
 defaults for a new draft all read from here. The frontend mirrors this file in
 src/features/strategy-lab/vocabulary.ts; shared fixtures keep them in step.
 """
@@ -14,7 +14,14 @@ SESSIONS = ["asia", "london", "new_york"]
 ZONES = ["Europe/London", "America/New_York", "Asia/Tokyo", "UTC"]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri"]
 DIRECTIONS = ["long", "short", "both"]
-MAJORS = {"EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"}
+# Any market the trader names: forex pairs, metals, indices, crypto, stocks
+# ("EUR/USD", "XAU/USD", "NAS100", "BTC/USD", "AAPL").
+INSTRUMENT_PATTERN = r"^[A-Z0-9][A-Z0-9./_-]{0,19}$"
+MAX_INSTRUMENTS = 20
+# Builder sections that take extra rules in the trader's own words (setup and
+# no-trade rules have their own lists).
+CUSTOM_SECTIONS = ["market", "entry", "stop", "exit", "risk"]
+MAX_CUSTOM_RULES = 6
 
 # Session hours in UTC, as in onboarding (apps.accounts.services.SESSIONS).
 SESSION_HOURS = {"asia": (0, 9), "london": (7, 16), "new_york": (12, 21)}
@@ -113,6 +120,8 @@ RISK = {
     "max_currency_risk_pct": ("num", 0.5, 5),
 }
 STREAK_ACTIONS = ["stop_day", "halve_risk", "stop_review"]
+# Cost rows from versions saved before the Costs step was removed. Still
+# accepted by the schema so old documents load; nothing checks them now.
 COSTS = {
     "spread_pips": ("num", 0, 50),
     "commission_per_lot": ("num", 0, 50),
@@ -134,15 +143,6 @@ DEFAULT_NO_TRADE = {
 }
 
 
-def default_costs(pair: str) -> dict:
-    """Round placeholders the trader replaces with their broker's figures (open question 3: kept with a warning)."""
-    major = pair in MAJORS
-    return {
-        "spread_pips": 1.0 if major else 2.0, "commission_per_lot": 0.0, "slippage_pips": 0.3 if major else 1.0,
-        "news_slippage_pips": 3.0, "swap_long": 0.0, "swap_short": 0.0, "placeholder": True,
-    }
-
-
 def new_draft() -> dict:
     """The document a new strategy starts from: valid structure, nothing chosen yet."""
     return {
@@ -156,6 +156,7 @@ def new_draft() -> dict:
             "stop": None,
             "exit": None,
             "no_trade": {**DEFAULT_NO_TRADE, "news": dict(DEFAULT_NO_TRADE["news"]), "other": []},
+            "custom": {section: [] for section in CUSTOM_SECTIONS},
         },
         "risk_plan": {**DEFAULT_RISK, "losing_streak": dict(DEFAULT_RISK["losing_streak"])},
         "cost_model": {},

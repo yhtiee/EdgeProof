@@ -17,8 +17,12 @@ from .vocabulary import (
     BREAKEVEN,
     CONDITIONS,
     COSTS,
+    CUSTOM_SECTIONS,
     DIRECTIONS,
     ENTRY_TRIGGERS,
+    INSTRUMENT_PATTERN,
+    MAX_CUSTOM_RULES,
+    MAX_INSTRUMENTS,
     PARTIAL,
     RISK,
     SCHEMA_VERSION,
@@ -95,7 +99,7 @@ def build() -> dict:
             "market": {
                 "type": "object",
                 "properties": {
-                    "instruments": {"type": "array", "items": {"type": "string", "pattern": r"^[A-Z]{3}/[A-Z]{3}$"}, "maxItems": 12, "uniqueItems": True},
+                    "instruments": {"type": "array", "items": {"type": "string", "pattern": INSTRUMENT_PATTERN}, "maxItems": MAX_INSTRUMENTS, "uniqueItems": True},
                     "timeframes": {"type": "array", "items": {"enum": TIMEFRAMES}, "maxItems": 7, "uniqueItems": True},
                     "sessions": {"type": "array", "items": {"enum": SESSIONS}, "uniqueItems": True},
                 },
@@ -149,6 +153,15 @@ def build() -> dict:
                 "required": ["news", "avoid_rollover", "other"],
                 "additionalProperties": False,
             },
+            # Optional so versions saved before custom rules existed still load.
+            "custom": {
+                "type": "object",
+                "properties": {
+                    section: {"type": "array", "items": {"$ref": "#/$defs/condition"}, "maxItems": MAX_CUSTOM_RULES}
+                    for section in CUSTOM_SECTIONS
+                },
+                "additionalProperties": False,
+            },
         },
         "required": ["schemaVersion", "idea", "direction", "market", "setup", "entry", "stop", "exit", "no_trade"],
         "additionalProperties": False,
@@ -166,12 +179,13 @@ def build() -> dict:
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": f"https://edgeproof.app/schemas/rulebook.v{SCHEMA_VERSION}.json",
         "title": "EdgeProof rulebook version",
-        "description": "One strategy version: rules, risk plan and cost model. Structure only; the clarity engine checks completeness and ranges.",
+        "description": "One strategy version: rules, risk plan and (legacy) cost model. Structure only; the clarity engine checks completeness and ranges.",
         "type": "object",
         "properties": {
             "rules": rules,
             "risk_plan": risk_plan,
-            "cost_model": {"type": "object", "propertyNames": {"pattern": r"^[A-Z]{3}/[A-Z]{3}$"}, "additionalProperties": cost_row},
+            # Legacy: kept so versions saved with the old Costs step still load.
+            "cost_model": {"type": "object", "propertyNames": {"pattern": INSTRUMENT_PATTERN}, "additionalProperties": cost_row},
         },
         "required": ["rules", "risk_plan", "cost_model"],
         "additionalProperties": False,

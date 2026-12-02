@@ -53,7 +53,7 @@ def test_every_item_says_where_to_fix_it():
     for f in LOADED.values():
         for item in check(f["name"], f["version"], f["examples"])["items"]:
             assert item["path"] and item["message"] and item["fix"] in {
-                "name", "market", "setup", "entry", "stop", "exit", "risk", "costs", "no_trade", "examples"}
+                "name", "market", "setup", "entry", "stop", "exit", "risk", "no_trade", "examples"}
 
 
 def test_new_draft_is_valid_structure_and_lists_what_is_missing():
@@ -74,12 +74,64 @@ def test_schema_rejects_unknown_keys_and_types():
     assert "leverage" in errors and "conditions" in errors and "risk_pct" in errors
 
 
-def test_examples_are_required_per_setup_rule():
+def test_examples_are_optional():
     f = LOADED["01-trend-pullback-ema"]
-    only_valid = [e for e in f["examples"] if e["valid"]]
-    report = check(f["name"], f["version"], only_valid)
-    assert codes(report, "fail") == ["EXAMPLES_INVALID_MISSING"]
-    assert sum(i["code"] == "EXAMPLES_INVALID_MISSING" for i in report["items"]) == 4
+    report = check(f["name"], f["version"], [])
+    assert report["passed"] is True
+    assert not any(i["fix"] == "examples" for i in report["items"])
+
+
+def test_costs_are_no_longer_checked():
+    f = copy.deepcopy(LOADED["01-trend-pullback-ema"])
+    f["version"]["cost_model"] = {}
+    assert check(f["name"], f["version"], f["examples"])["passed"] is True
+
+
+@pytest.mark.parametrize("symbol", ["XAU/USD", "NAS100", "BTC/USD", "AAPL", "US30", "BRK.B", "USD/ZAR"])
+def test_any_market_symbol_is_accepted(symbol):
+    f = copy.deepcopy(LOADED["01-trend-pullback-ema"])
+    f["version"]["rules"]["market"]["instruments"] = [symbol]
+    assert schema_errors(f["version"]) == []
+    assert "MARKET_NO_INSTRUMENT" not in codes(check(f["name"], f["version"], f["examples"]), "fail")
+
+
+def test_market_symbols_must_be_written_plainly():
+    f = copy.deepcopy(LOADED["01-trend-pullback-ema"])
+    f["version"]["rules"]["market"]["instruments"] = [f"P{i}" for i in range(21)]
+    assert "MARKET_NO_INSTRUMENT" in codes(check(f["name"], f["version"], f["examples"]), "fail")
+    f["version"]["rules"]["market"]["instruments"] = ["eur usd"]
+    assert "MARKET_NO_INSTRUMENT" in codes(check(f["name"], f["version"], f["examples"]), "fail")
+
+
+def _own(cid, text, reason="I trade this rule by hand."):
+    return {"id": cid, "type": "free_text", "timeframe": None, "params": {"text": text, "override": {"reason": reason}}}
+
+
+def test_own_words_rule_can_stand_in_for_entry_stop_and_exit():
+    f = copy.deepcopy(LOADED["01-trend-pullback-ema"])
+    rules = f["version"]["rules"]
+    rules["entry"] = rules["stop"] = rules["exit"] = None
+    fails = codes(check(f["name"], f["version"], f["examples"]), "fail")
+    assert {"ENTRY_MISSING", "STOP_MISSING", "EXIT_MISSING"} <= set(fails)
+    rules["custom"] = {
+        "entry": [_own("c8", "Enter on the open of the candle after the setup closes.")],
+        "stop": [_own("c9", "Stop goes 10 pips below the low of the setup candle.")],
+        "exit": [_own("c10", "Close the whole trade at the next 4-hour swing high.")],
+    }
+    assert schema_errors(f["version"]) == []
+    report = check(f["name"], f["version"], f["examples"])
+    assert report["passed"] is True
+    assert report["kind"] == "discretionary"
+
+
+@pytest.mark.parametrize("section", ["market", "entry", "stop", "exit", "risk"])
+def test_own_words_rule_in_every_section_is_checked(section):
+    f = copy.deepcopy(LOADED["01-trend-pullback-ema"])
+    f["version"]["rules"]["custom"] = {section: [_own("c8", "Only when it feels strong", reason="")]}
+    report = check(f["name"], f["version"], f["examples"])
+    mine = [i for i in report["items"] if i["path"].startswith(f"custom.{section}[0]")]
+    assert {i["code"] for i in mine} == {"FREE_TEXT_VAGUE", "FREE_TEXT_UNRESOLVED"}
+    assert all(i["fix"] == section for i in mine)
 
 
 def test_kept_free_text_needs_a_reason_and_no_vague_words():

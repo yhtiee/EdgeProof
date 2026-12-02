@@ -74,7 +74,7 @@ class Trade(OwnedModel):
     # Offline-first: the device creates the id it syncs with, so a resend can't duplicate (DESIGN §10).
     client_id = models.CharField(max_length=40, blank=True)
 
-    instrument = models.CharField(max_length=12)  # "EUR/USD"
+    instrument = models.CharField(max_length=20)  # any market: "EUR/USD", "XAU/USD", "NAS100"
     side = models.CharField(max_length=4, choices=Side.choices)
     entry = models.DecimalField(max_digits=14, decimal_places=6)
     initial_stop = models.DecimalField(max_digits=14, decimal_places=6, null=True, blank=True)  # immutable once saved

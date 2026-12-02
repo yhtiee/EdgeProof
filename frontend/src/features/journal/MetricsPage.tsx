@@ -179,7 +179,7 @@ function Report({ m }: { m: Metrics }) {
         )}
         {m.estimated_r_trades > 0 && (
           <p className="text-caption text-subtle md:col-span-3">
-            {formatCount(m.estimated_r_trades, 'trade')} use R estimated from prices (no money figures for that pair), so costs aren&rsquo;t included for them.
+            {formatCount(m.estimated_r_trades, 'trade')} use R estimated from prices (no money figures for that market), so costs aren&rsquo;t included for them.
           </p>
         )}
       </section>
@@ -191,7 +191,7 @@ function Report({ m }: { m: Metrics }) {
         <div className="grid gap-6 lg:grid-cols-2">
           <Bars title="Rules followed or broken" rows={m.breakdowns.rules} label={(k) => (k === 'followed' ? 'Followed' : 'Broken')} />
           <Bars title="By session" rows={m.breakdowns.session} label={(k) => SESSION_LABEL[k] ?? k} />
-          <Bars title="By pair" rows={m.breakdowns.instrument} />
+          <Bars title="By market" rows={m.breakdowns.instrument} />
           <Bars title="By setup" rows={m.breakdowns.setup} empty="Name your setups on the log form to compare them." />
           <Bars title="By weekday" rows={m.breakdowns.weekday} label={(k) => WEEKDAYS[Number(k)] ?? k} />
           <Bars title="By feeling before the trade" rows={m.breakdowns.emotion} label={(k) => EMOTION_LABEL[k] ?? k} empty="Tag how you felt before a trade to see this." />

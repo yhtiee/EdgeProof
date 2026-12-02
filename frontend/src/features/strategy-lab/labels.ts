@@ -44,15 +44,14 @@ export const DAY_LABEL: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed: 
 
 export const STEPS: { key: StepKey | 'check'; title: string; why: string }[] = [
   { key: 'name', title: 'Name and idea', why: 'The idea is for you. The rules come next, in parts a computer could follow.' },
-  { key: 'market', title: 'Market', why: 'Which pairs, which charts and which hours. Fewer pairs are easier to test.' },
+  { key: 'market', title: 'Market', why: 'Which markets, which charts and which hours. Fewer markets are easier to test.' },
   { key: 'setup', title: 'Setup', why: 'Everything that must be true before a trade. All conditions must be true at once.' },
   { key: 'entry', title: 'Entry', why: 'How the trade opens once the setup is true.' },
   { key: 'stop', title: 'Stop', why: 'Where the trade is wrong. It’s set before entry and never moved further away.' },
   { key: 'exit', title: 'Exit', why: 'How winning trades close. Management rules change your results, so they’re part of the test.' },
   { key: 'risk', title: 'Risk', why: 'Limits you set while calm, for when you aren’t.' },
-  { key: 'costs', title: 'Costs', why: 'Spread, commission, slippage and swap for each pair. Tests without costs show results no account gets.' },
   { key: 'no_trade', title: 'No-trade rules', why: 'Times and conditions when no new trade opens.' },
-  { key: 'examples', title: 'Examples', why: 'One chart where each condition is true and one where it’s false, so the rule means the same thing every time.' },
+  { key: 'examples', title: 'Examples (optional)', why: 'Optional. A chart where a condition is true and one where it’s false helps the rule mean the same thing every time.' },
   { key: 'check', title: 'Check', why: 'Every check, in one list. When they all pass, this version can be locked for testing.' },
 ]
 export const STEP_INDEX = Object.fromEntries(STEPS.map((s, i) => [s.key, i])) as Record<string, number>

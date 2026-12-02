@@ -43,5 +43,17 @@ describe('calcTrade (matches the server tests)', () => {
     expect(sizeForRisk(1.1, 1.095, 50)).toBe(0.1)
     expect(sizeForRisk(1.1, 1.1, 50)).toBeNull()
     expect(pipSize('GBP/JPY')).toBe(0.01)
+    expect(sizeForRisk(2000, 1995, 50, 'XAU/USD')).toBe(0.1)
+    expect(sizeForRisk(100, 98, 50, 'NAS100')).toBeNull()
+  })
+
+  it('handles markets beyond forex, like the server', () => {
+    const gold = calcTrade({ ...base, instrument: 'XAU/USD', entry: 2000, stop: 1995, exit: 2010, fees: 0, swap: 0 })
+    expect(gold).toMatchObject({ sameCurrency: true, riskCcy: 50, grossPnl: 100, r: 2, rEstimated: false, stopPips: null, stopDistance: 5 })
+    for (const instrument of ['NAS100', 'BTC/USD', 'AAPL']) {
+      const c = calcTrade({ ...base, instrument, entry: 100, stop: 98, exit: 104 })
+      expect(c).toMatchObject({ sameCurrency: false, riskCcy: null, r: 2, rEstimated: true, stopPips: null, stopDistance: 2 })
+    }
+    expect(pipSize('XAU/USD')).toBeNull()
   })
 })

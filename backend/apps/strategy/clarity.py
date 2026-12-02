@@ -17,9 +17,11 @@ from .banned import find_vague
 from .vocabulary import (
     BREAKEVEN,
     CONDITIONS,
-    COSTS,
+    CUSTOM_SECTIONS,
     DISTANCE_LIMITS,
     ENTRY_TRIGGERS,
+    INSTRUMENT_PATTERN,
+    MAX_INSTRUMENTS,
     NO_TRADE_OTHER_TYPES,
     OPTIONAL_PARAMS,
     PARTIAL,
@@ -36,7 +38,7 @@ from .vocabulary import (
 )
 
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-PAIR = re.compile(r"^[A-Z]{3}/[A-Z]{3}$")
+INSTRUMENT = re.compile(INSTRUMENT_PATTERN)
 LABEL = {
     "period": "period", "fast": "fast average", "slow": "slow average", "within_bars": "number of candles",
     "strength": "swing strength", "tolerance": "tolerance", "value": "value", "ratio": "body ratio",
@@ -285,7 +287,8 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
     report = _Report()
     rules = version.get("rules") or {}
     risk = version.get("risk_plan") or {}
-    costs = version.get("cost_model") or {}
+    custom = rules.get("custom") or {}
+    custom = {s: (custom.get(s) or []) if isinstance(custom, dict) else [] for s in CUSTOM_SECTIONS}
 
     if not 3 <= len((name or "").strip()) <= 60:
         report.fail("NAME_MISSING", "name", "This strategy has no name yet.", "name")
@@ -294,8 +297,10 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
     market = rules.get("market") or {}
     instruments = [p for p in market.get("instruments") or [] if isinstance(p, str)]
     tfs = market.get("timeframes") or []
-    if not 1 <= len(instruments) <= 6 or any(not PAIR.match(p) for p in instruments):
-        report.fail("MARKET_NO_INSTRUMENT", "market.instruments", "No pairs chosen." if not instruments else "Choose up to six pairs, like EUR/USD.", "market")
+    if not instruments:
+        report.fail("MARKET_NO_INSTRUMENT", "market.instruments", "No markets chosen.", "market")
+    elif len(instruments) > MAX_INSTRUMENTS or any(not INSTRUMENT.match(p) for p in instruments):
+        report.fail("MARKET_NO_INSTRUMENT", "market.instruments", f"Choose up to {MAX_INSTRUMENTS} markets, written like EUR/USD, XAU/USD or NAS100.", "market")
     if not 1 <= len(tfs) <= 3 or len(set(tfs)) != len(tfs) or any(tf not in TF_RANK for tf in tfs):
         report.fail("MARKET_NO_TIMEFRAME", "market.timeframes", "No timeframe chosen." if not tfs else "Choose one to three different timeframes.", "market")
     sessions = market.get("sessions") or []
@@ -328,7 +333,8 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
     entry = rules.get("entry")
     trigger = (entry or {}).get("trigger") or {}
     if not entry or trigger.get("type") not in ENTRY_TRIGGERS:
-        report.fail("ENTRY_MISSING", "entry", "There's no entry rule yet.", "entry")
+        if not custom["entry"]:
+            report.fail("ENTRY_MISSING", "entry", "There's no entry rule yet.", "entry")
     else:
         etf = entry.get("timeframe")
         lower = [c.get("timeframe") for c in conds if c.get("type") != "free_text" and c.get("timeframe") in TF_RANK and etf in TF_RANK and TF_RANK[c["timeframe"]] < TF_RANK[etf]]
@@ -342,7 +348,8 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
     stop = rules.get("stop")
     rule = (stop or {}).get("rule") or {}
     if not stop or rule.get("type") not in STOP_RULES:
-        report.fail("STOP_MISSING", "stop", "There's no initial stop. Every trade needs one before it opens.", "stop")
+        if not custom["stop"]:
+            report.fail("STOP_MISSING", "stop", "There's no initial stop. Every trade needs one before it opens.", "stop")
     else:
         _check_params(report, STOP_RULES[rule["type"]], rule, "stop.rule", "stop", "STOP_PARAM", "STOP_PARAM")
         if stop.get("skip_if_wider_than") is not None and _check_param(("distance",), stop["skip_if_wider_than"]):
@@ -356,9 +363,11 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
     # Exit
     exit_ = rules.get("exit")
     target = (exit_ or {}).get("target") or {}
-    if not exit_ or target.get("type") not in TARGETS or (target["type"] == "none" and not exit_.get("trailing") and not exit_.get("time_exit")):
-        report.fail("EXIT_MISSING", "exit", "Nothing closes a winning trade: no target, trailing stop or time exit.", "exit")
-    else:
+    structured_exit = bool(exit_) and target.get("type") in TARGETS
+    closes = structured_exit and (target["type"] != "none" or exit_.get("trailing") or exit_.get("time_exit"))
+    if not closes and not custom["exit"]:
+        report.fail("EXIT_MISSING", "exit", "Nothing closes a winning trade: no target, trailing stop, time exit or rule of your own.", "exit")
+    if structured_exit:
         _check_params(report, TARGETS[target["type"]], target, "exit.target", "exit", "EXIT_PARAM", "EXIT_PARAM")
         for key, specs in (("breakeven", BREAKEVEN), ("partial", PARTIAL)):
             if exit_.get(key):
@@ -398,17 +407,6 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
     if _num(risk.get("max_currency_risk_pct")) and risk["max_currency_risk_pct"] > 3:
         report.warn("W_CURRENCY_RISK_HIGH", "risk_plan.max_currency_risk_pct", f"Up to {_fmt(risk['max_currency_risk_pct'])}% can ride on one currency at once.", "risk")
 
-    # Costs
-    for pair in instruments:
-        row = costs.get(pair)
-        if not isinstance(row, dict) or any(_check_param(spec, row.get(k)) for k, spec in COSTS.items()):
-            report.fail("COSTS_MISSING", f"cost_model.{pair}", f"{pair} has no costs set.", "costs")
-            continue
-        if row["spread_pips"] + row["slippage_pips"] <= 0:
-            report.fail("COSTS_ZERO", f"cost_model.{pair}", f"{pair} has no spread or slippage, so tests would show results no account could get.", "costs")
-        if row.get("placeholder"):
-            report.warn("W_COSTS_PLACEHOLDER", f"cost_model.{pair}", f"{pair} still uses placeholder costs.", "costs")
-
     # No-trade rules
     no_trade = rules.get("no_trade") or {}
     news = no_trade.get("news") or {}
@@ -429,15 +427,16 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
             continue
         _condition(report, cond, path, tfs, "no_trade")
 
-    # Examples (setup conditions only)
-    for i, cond in enumerate(conds):
-        cid = cond.get("id")
-        mine = [e for e in examples if e.get("rule_key") == cid]
-        label = f"Condition {i + 1}"
-        if not any(e.get("valid") for e in mine):
-            report.fail("EXAMPLES_VALID_MISSING", f"examples.{cid}", f"{label} has no example of a chart where it's true.", "examples")
-        if not any(e.get("valid") is False for e in mine):
-            report.fail("EXAMPLES_INVALID_MISSING", f"examples.{cid}", f"{label} has no example of a chart where it's false.", "examples")
+    # Rules in the trader's own words, per section
+    for section, conds_ in custom.items():
+        for i, cond in enumerate(conds_):
+            path = f"custom.{section}[{i}]"
+            if cond.get("type") != "free_text":
+                report.fail("CUSTOM_RULE_TYPE", path, "Rules added here are written in your own words.", section)
+                continue
+            _condition(report, cond, path, tfs, section)
+
+    # Examples are optional: they help, but no longer block Gate 3.
 
     # Low timeframes
     if tfs and all(tf in TF_RANK for tf in tfs):
@@ -445,7 +444,8 @@ def check(name: str, version: dict, examples: list[dict]) -> dict:
         if low in ("M5", "M15"):
             report.warn("W_LOW_TF", "market.timeframes", f"On {low} charts, the spread is a bigger share of each stop.", "market")
 
-    texts = [c for c in conds + list(no_trade.get("other") or []) if c.get("type") == "free_text"]
+    own = [c for section in custom.values() for c in section]
+    texts = [c for c in conds + list(no_trade.get("other") or []) + own if c.get("type") == "free_text"]
     kept = any(len(((c.get("params") or {}).get("override") or {}).get("reason", "").strip()) >= 10 for c in texts)
     return {
         "passed": not any(i["severity"] == "fail" for i in report.items),

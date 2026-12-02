@@ -13,7 +13,7 @@ import { ExamplesStep } from './ExamplesStep'
 import { profileFit } from './fit'
 import { STEPS, STEP_INDEX } from './labels'
 import { Preview } from './Preview'
-import { CostsStep, EntryStep, ExitStep, MarketStep, NameStep, NoTradeStep, RiskStep, SetupStep, StopStep, type StepProps } from './steps'
+import { EntryStep, ExitStep, MarketStep, NameStep, NoTradeStep, RiskStep, SetupStep, StopStep, type StepProps } from './steps'
 import type { CheckItem, ClarityReport, FitItem } from './types'
 
 /**
@@ -67,6 +67,11 @@ function Builder({ version }: { version: Version }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   const base = `/lab/${version.strategy.id}/v/${version.number}`
+
+  // Steps that no longer exist (the old Costs step) open the first step instead.
+  useEffect(() => {
+    if (!(step in STEP_INDEX)) navigate(`${base}/name`, { replace: true })
+  }, [step, base, navigate])
   const index = STEP_INDEX[step] ?? 0
   const current = STEPS[index]
   const exampleRefs = useMemo(() => version.examples.map((e) => ({ rule_key: e.rule_key, valid: e.valid })), [version.examples])
@@ -191,7 +196,6 @@ function Builder({ version }: { version: Version }) {
             {step === 'stop' && <StopStep {...props} />}
             {step === 'exit' && <ExitStep {...props} />}
             {step === 'risk' && <RiskStep {...props} />}
-            {step === 'costs' && <CostsStep {...props} />}
             {step === 'no_trade' && <NoTradeStep {...props} />}
             {step === 'examples' && (
               <ExamplesStep versionId={version.id} conditions={draft.doc.rules.setup.conditions} examples={version.examples} readOnly={readOnly} locked={version.locked} errors={errors} />

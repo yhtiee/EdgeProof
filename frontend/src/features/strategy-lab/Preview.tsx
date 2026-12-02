@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
-import { describeCondition, describeCosts, describeEntry, describeExit, describeNoTrade, describeRisk, describeStop } from './describe'
+import { describeCondition, describeEntry, describeExit, describeNoTrade, describeRisk, describeStop } from './describe'
 import { SESSION_LABEL, TF_LABEL } from './labels'
 import { isDirectional, mirror } from './mirror'
-import type { CheckItem, StepKey, VersionDoc } from './types'
+import type { CheckItem, CustomSection, StepKey, VersionDoc } from './types'
+import { customRules } from './vocabulary'
 
 function Part({ step, title, children, items, stepHref, heading: H }: {
   step: StepKey
@@ -52,8 +53,15 @@ export function Preview({
   heading?: 'h2' | 'h3'
 }) {
   const r = doc.rules
-    const part = { items, stepHref, heading }
+  const part = { items, stepHref, heading }
   const conds = r.setup.conditions
+  const own = (section: CustomSection) =>
+    customRules(r, section).map((c) => (
+      <p key={c.id}>
+        <span className="text-muted">Own rule: </span>
+        {describeCondition(c)}
+      </p>
+    ))
   return (
     <div className="grid gap-3" aria-label="Rulebook preview">
       <div>
@@ -62,10 +70,11 @@ export function Preview({
       </div>
       <Part {...part} step="market" title="Market">
         <p>
-          {r.market.instruments.join(', ') || 'No pairs yet'} · {r.market.timeframes.map((t) => TF_LABEL[t]).join(', ') || 'no charts yet'} ·{' '}
+          {r.market.instruments.join(', ') || 'No markets yet'} · {r.market.timeframes.map((t) => TF_LABEL[t]).join(', ') || 'no charts yet'} ·{' '}
           {r.market.sessions.map((s) => SESSION_LABEL[s]).join(', ') || 'no sessions yet'}
         </p>
         <p className="text-muted">{r.direction === 'both' ? 'Buys and sells (sells mirror buys).' : r.direction === 'short' ? 'Sells only.' : 'Buys only.'}</p>
+        {own('market')}
       </Part>
       <Part {...part} step="setup" title="Setup: all must be true">
         {conds.length ? (
@@ -89,31 +98,33 @@ export function Preview({
         )}
       </Part>
       <Part {...part} step="entry" title="Entry">
-        <p>{describeEntry(r)}</p>
+        {(r.entry || !customRules(r, 'entry').length) && <p>{describeEntry(r)}</p>}
+        {own('entry')}
       </Part>
       <Part {...part} step="stop" title="Stop">
-        <p>{describeStop(r)}</p>
+        {(r.stop || !customRules(r, 'stop').length) && <p>{describeStop(r)}</p>}
+        {own('stop')}
       </Part>
       <Part {...part} step="exit" title="Exit">
-        {describeExit(r).map((s) => (
-          <p key={s}>{s}</p>
-        ))}
+        {(r.exit || !customRules(r, 'exit').length) &&
+          describeExit(r).map((s) => (
+            <p key={s}>{s}</p>
+          ))}
+        {own('exit')}
       </Part>
       <Part {...part} step="risk" title="Risk">
         {describeRisk(doc.risk_plan).map((s) => (
           <p key={s}>{s}</p>
         ))}
-      </Part>
-      <Part {...part} step="costs" title="Costs">
-        {r.market.instruments.length ? r.market.instruments.map((p) => <p key={p}>{describeCosts(p, doc.cost_model[p])}</p>) : <p className="text-muted">No pairs yet.</p>}
+        {own('risk')}
       </Part>
       <Part {...part} step="no_trade" title="No-trade rules">
         {describeNoTrade(r).map((s) => (
           <p key={s}>{s}</p>
         ))}
       </Part>
-      <Part {...part} step="examples" title="Examples">
-        <p className="text-muted">One true and one false chart for each setup condition.</p>
+      <Part {...part} step="examples" title="Examples (optional)">
+        <p className="text-muted">A true and a false chart for any setup condition you want to pin down.</p>
       </Part>
     </div>
   )

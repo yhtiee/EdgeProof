@@ -9,13 +9,10 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
+from .instruments import exposures
 from .models import Trade
 
 LOSS = Trade.Outcome.LOSS
-
-
-def _currencies(instrument: str) -> set[str]:
-    return {instrument[:3], instrument[-3:]}
 
 
 def _risk_pct(t: Trade) -> float | None:
@@ -76,8 +73,8 @@ def _for_trade(t: Trade, group: list[Trade], plan: dict, tz) -> list[dict]:
 
     cap = plan.get("max_currency_risk_pct")
     if cap and risk is not None:
-        for ccy in sorted(_currencies(t.instrument)):
-            total = risk + sum(r for o in open_then if ccy in _currencies(o.instrument) and (r := _risk_pct(o)) is not None)
+        for ccy in sorted(exposures(t.instrument)):
+            total = risk + sum(r for o in open_then if ccy in exposures(o.instrument) and (r := _risk_pct(o)) is not None)
             if total > cap + 1e-9:
                 w.append({"code": "currency_risk", "message": f"Open risk on {ccy} reached {total:.1f}%; your cap is {cap:g}%."})
                 break

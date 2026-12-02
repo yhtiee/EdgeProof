@@ -2,6 +2,7 @@
 
 import io
 import uuid
+from decimal import Decimal
 
 import pytest
 from PIL import Image
@@ -59,6 +60,32 @@ def test_other_quote_currency_needs_money_figures(client, account):
     exact = trade(client, account, instrument="USD/JPY", entry="150.00", initial_stop="149.50", exit_price="149.75",
                   initial_risk_ccy="33.40", gross_pnl="-16.70").json()
     assert not exact["r_estimated"] and exact["r_result"] == pytest.approx(-0.5) and exact["outcome"] == "loss"
+
+
+def test_any_market_can_be_journaled(client, account):
+    # Gold has a standard 100 oz lot quoted in USD: money from prices. 0.1 lot = 10 oz; $5 stop = $50 risk.
+    gold = trade(client, account, instrument="xauusd", entry="2000", initial_stop="1995", exit_price="2010").json()
+    assert gold["instrument"] == "XAU/USD" and gold["initial_risk_ccy"] == "50.00" and gold["gross_pnl"] == "100.00"
+    assert not gold["r_estimated"] and gold["r_result"] == pytest.approx(2)
+    # Index and crypto contracts differ by broker: R from prices until money figures are entered.
+    for symbol in ("NAS100", "BTC/USD", "AAPL"):
+        t = trade(client, account, instrument=symbol, entry="100", initial_stop="98", exit_price="104").json()
+        assert t["instrument"] == symbol and t["r_estimated"] and t["r_result"] == pytest.approx(2)
+        assert t["initial_risk_ccy"] is None and t["gross_pnl"] is None
+    exact = trade(client, account, instrument="NAS100", entry="18000", initial_stop="17950", exit_price="18100",
+                  initial_risk_ccy="50", gross_pnl="100").json()
+    assert not exact["r_estimated"] and exact["r_result"] == pytest.approx(2)
+    bad = trade(client, account, instrument="eur usd!")
+    assert bad.status_code == 400 and "market symbol" in bad.json()["fields"]["instrument"][0]
+
+
+def test_instrument_helpers():
+    from apps.testing.instruments import contract_size, exposures, pip_size
+
+    assert pip_size("USD/JPY") == Decimal("0.01") and pip_size("EUR/USD") == Decimal("0.0001")
+    assert pip_size("XAU/USD") is None and pip_size("NAS100") is None and pip_size("BTC/USD") is None
+    assert contract_size("GBP/USD") == 100_000 and contract_size("XAU/USD") == 100 and contract_size("BTC/USD") is None
+    assert exposures("EUR/USD") == {"EUR", "USD"} and exposures("XAU/USD") == {"XAU", "USD"} and exposures("NAS100") == {"NAS100"}
 
 
 def test_no_stop_is_a_rule_break(client, account):

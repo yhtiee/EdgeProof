@@ -20,7 +20,7 @@ export function ExamplesStep({ versionId, conditions, examples, readOnly, locked
   locked: boolean
   errors: Record<string, string>
 }) {
-  if (!conditions.length) return <p className="text-body text-muted">Add setup conditions first; each needs two example charts.</p>
+  if (!conditions.length) return <p className="text-body text-muted">Add setup conditions first. Examples are optional: a true and a false chart help pin a condition down.</p>
   return (
     <div className="grid gap-8">
       {conditions.map((c, i) => (

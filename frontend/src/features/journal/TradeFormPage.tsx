@@ -8,7 +8,6 @@ import { useSession } from '../../lib/session'
 import {
   EMOTIONS,
   EMOTION_LABEL,
-  INSTRUMENTS,
   JOURNAL_KEYS,
   getTrade,
   useAccounts,
@@ -23,11 +22,12 @@ import { uploadScreenshot, useScreenshot } from './images'
 import { useStrategies, useVersion } from '../strategy-lab/api'
 import { describeCondition, describeEntry, describeNoTrade, describeStop } from '../strategy-lab/describe'
 import type { VersionDoc } from '../strategy-lab/types'
+import { INSTRUMENT, MARKET_PRESETS, normalizeSymbol } from '../strategy-lab/vocabulary'
 import { flushOutbox, newClientId, queueDelete, queueSave, readOutbox, useOutbox } from './outbox'
 
 /**
  * Log trade (DESIGN.md §12): one scrolling form in this order: account and
- * pair, direction, entry, initial stop, exit, size (risk % and R update
+ * market, direction, entry, initial stop, exit, size (risk % and R update
  * live), rule checklist, then the optional context, screenshots and notes.
  * Saves on the device first and syncs (DESIGN.md §10).
  */
@@ -212,13 +212,13 @@ function TradeForm({
   const planPct = versionDoc ? versionDoc.risk_plan.risk_pct : account ? Number(account.risk_per_trade_pct) : null
   const planRisk = account?.balance && planPct ? (Number(account.balance) * planPct) / 100 : null
   const suggested = calc.sameCurrency && planRisk && num(form.entry) !== null && num(form.initial_stop) !== null && !calc.stopError
-    ? sizeForRisk(num(form.entry)!, num(form.initial_stop)!, planRisk)
+    ? sizeForRisk(num(form.entry)!, num(form.initial_stop)!, planRisk, form.instrument.trim().toUpperCase())
     : null
 
   const validate = () => {
     const e: Record<string, string> = {}
     if (!accountId) e.account = 'Choose an account.'
-    if (!/^[A-Za-z]{3}\/?[A-Za-z]{3}$/.test(form.instrument.trim())) e.instrument = 'Use a currency pair, like EUR/USD.'
+    if (!INSTRUMENT.test(normalizeSymbol(form.instrument))) e.instrument = 'Use a market symbol, like EUR/USD, XAU/USD or NAS100.'
     if (!form.side) e.side = 'Choose buy or sell.'
     if (!form.opened_at) e.opened_at = 'When did you enter?'
     if (num(form.entry) === null) e.entry = 'Enter the entry price.'
@@ -236,7 +236,7 @@ function TradeForm({
   const body = (): TradeInput => ({
     account: accountId,
     strategy_version: form.strategy_version || null,
-    instrument: form.instrument.trim().toUpperCase(),
+    instrument: normalizeSymbol(form.instrument),
     side: form.side!,
     entry: dec(form.entry)!,
     initial_stop: dec(form.initial_stop),
@@ -356,7 +356,7 @@ function TradeForm({
               aria-invalid={!!errors.account}
             />
             <Field
-              label="Pair"
+              label="Market"
               value={form.instrument}
               onChange={(e) => set('instrument', e.target.value.toUpperCase())}
               list="instruments"
@@ -375,7 +375,7 @@ function TradeForm({
               />
             )}
             <datalist id="instruments">
-              {INSTRUMENTS.map((i) => (
+              {MARKET_PRESETS.flatMap((g) => g.symbols).map((i) => (
                 <option key={i} value={i} />
               ))}
             </datalist>
@@ -644,7 +644,7 @@ function LiveSummary({ calc, ccy, closed, plan, saved }: { calc: ReturnType<type
       <p className="text-small font-semibold text-muted">As it stands</p>
       <dl className="grid grid-cols-2 gap-4">
         <SummaryItem label="Risk" value={calc.riskCcy !== null ? formatMoney(calc.riskCcy, ccy) : '—'} note={calc.riskPct !== null ? `${formatPct(calc.riskPct)} of balance` : calc.stopPips === null ? 'Needs a stop' : undefined} warn={over} />
-        <SummaryItem label="Stop" value={calc.stopPips !== null ? `${calc.stopPips.toFixed(1)} pips` : '—'} />
+        <SummaryItem label="Stop" value={calc.stopPips !== null ? `${calc.stopPips.toFixed(1)} pips` : calc.stopDistance !== null ? `${Number(calc.stopDistance.toPrecision(6))} in price` : '—'} />
         {closed && <SummaryItem label="Net P&L" value={calc.pnl !== null ? formatMoney(calc.pnl, ccy, { signed: true }) : '—'} />}
         {closed && (
           <SummaryItem
@@ -699,13 +699,15 @@ function flatten(fields?: Record<string, string[]>): Record<string, string> {
   return Object.fromEntries(Object.entries(fields ?? {}).map(([k, v]) => [k, v[0]]))
 }
 
-/** A version's rules as checklist sentences: setup conditions, entry, stop and no-trade rules. */
+/** A version's rules as checklist sentences: setup conditions, entry and stop (own-words ones too) and no-trade rules. */
 function versionRules(v: VersionDoc): string[] {
   const r = v.rules
   return [
     ...r.setup.conditions.map(describeCondition),
     ...(r.entry ? [describeEntry(r)] : []),
+    ...(r.custom?.entry ?? []).map(describeCondition),
     ...(r.stop ? [describeStop(r)] : []),
+    ...(r.custom?.stop ?? []).map(describeCondition),
     ...describeNoTrade(r).filter((x) => x !== 'No no-trade rules.'),
   ]
 }

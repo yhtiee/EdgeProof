@@ -47,7 +47,11 @@ export type Rules = {
     no_new_after_friday?: string | null
     other: Condition[]
   }
+  /** Extra rules in the trader's own words, per section. Missing in versions saved before they existed. */
+  custom?: Partial<Record<CustomSection, Condition[]>>
 }
+
+export type CustomSection = 'market' | 'entry' | 'stop' | 'exit' | 'risk'
 
 export type RiskPlan = {
   risk_pct: number
@@ -60,21 +64,12 @@ export type RiskPlan = {
   losing_streak: { losses: number; action: 'stop_day' | 'halve_risk' | 'stop_review' }
 }
 
-export type CostRow = {
-  spread_pips: number
-  commission_per_lot: number
-  slippage_pips: number
-  news_slippage_pips: number
-  swap_long: number
-  swap_short: number
-  placeholder: boolean
-}
-
-export type VersionDoc = { rules: Rules; risk_plan: RiskPlan; cost_model: Record<string, CostRow> }
+/** cost_model is legacy: versions saved with the old Costs step keep their rows; nothing reads them now. */
+export type VersionDoc = { rules: Rules; risk_plan: RiskPlan; cost_model: Record<string, unknown> }
 
 export type ExampleRef = { rule_key: string; valid: boolean }
 
-export type StepKey = 'name' | 'market' | 'setup' | 'entry' | 'stop' | 'exit' | 'risk' | 'costs' | 'no_trade' | 'examples'
+export type StepKey = 'name' | 'market' | 'setup' | 'entry' | 'stop' | 'exit' | 'risk' | 'no_trade' | 'examples'
 
 export type CheckItem = { code: string; severity: 'fail' | 'warn'; path: string; message: string; fix: StepKey }
 export type ClarityReport = { passed: boolean; kind: 'mechanical' | 'discretionary'; items: CheckItem[] }

@@ -7,12 +7,10 @@ from apps.core.uploads import discard_uploads
 
 from apps.strategy.models import StrategyVersion
 
+from .instruments import INSTRUMENT, normalize
 from .models import PracticeRule, Trade, TradeImage, TradingAccount
 from .plan import warnings_by_trade
 from .services import EMOTIONS, SLEEP, derive
-
-INSTRUMENT = re.compile(r"^[A-Z]{3}/?[A-Z]{3}$")
-
 
 class TradingAccountSerializer(serializers.ModelSerializer):
     class Meta:
@@ -88,10 +86,10 @@ class TradeSerializer(serializers.ModelSerializer):
             self.fields["strategy_version"].queryset = StrategyVersion.objects.owned_by(request.user)
 
     def validate_instrument(self, value):
-        value = value.strip().upper().replace(" ", "")
+        value = normalize(value)
         if not INSTRUMENT.fullmatch(value):
-            raise serializers.ValidationError("Use a currency pair, like EUR/USD.")
-        return value if "/" in value else f"{value[:3]}/{value[3:]}"
+            raise serializers.ValidationError("Use a market symbol, like EUR/USD, XAU/USD or NAS100.")
+        return value
 
     def validate_size(self, value):
         if value <= 0:

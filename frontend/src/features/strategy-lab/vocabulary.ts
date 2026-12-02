@@ -1,4 +1,4 @@
-import type { ConditionType, CostRow, Rules, RiskPlan, Session, Timeframe, VersionDoc, Weekday, Zone } from './types'
+import type { Condition, ConditionType, CustomSection, Rules, RiskPlan, Session, Timeframe, VersionDoc, Weekday, Zone } from './types'
 
 /**
  * The rulebook vocabulary, mirroring backend/apps/strategy/vocabulary.py:
@@ -10,7 +10,27 @@ export const TF_RANK = Object.fromEntries(TIMEFRAMES.map((t, i) => [t, i])) as R
 export const SESSIONS: Session[] = ['asia', 'london', 'new_york']
 export const ZONES: Zone[] = ['Europe/London', 'America/New_York', 'Asia/Tokyo', 'UTC']
 export const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri']
-export const MAJORS = new Set(['EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'USD/CAD', 'NZD/USD'])
+/** Any market the trader names: forex, metals, indices, crypto, stocks ("XAU/USD", "NAS100", "AAPL"). */
+export const INSTRUMENT = /^[A-Z0-9][A-Z0-9./_-]{0,19}$/
+export const MAX_INSTRUMENTS = 20
+/** Quick picks in the Market step; anything else can be typed in. */
+export const MARKET_PRESETS: { group: string; symbols: string[] }[] = [
+  { group: 'Forex majors', symbols: ['EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'USD/CAD', 'NZD/USD'] },
+  { group: 'Forex crosses', symbols: ['EUR/GBP', 'EUR/JPY', 'GBP/JPY', 'EUR/CHF', 'AUD/JPY', 'EUR/AUD', 'GBP/CHF', 'CAD/JPY', 'AUD/NZD'] },
+  { group: 'Metals and energy', symbols: ['XAU/USD', 'XAG/USD', 'WTI', 'BRENT'] },
+  { group: 'Indices', symbols: ['US30', 'SPX500', 'NAS100', 'GER40', 'UK100', 'JPN225'] },
+  { group: 'Crypto', symbols: ['BTC/USD', 'ETH/USD', 'SOL/USD', 'XRP/USD'] },
+]
+/** Sections with their own "in my own words" list (setup and no-trade rules have theirs). */
+export const CUSTOM_SECTIONS: CustomSection[] = ['market', 'entry', 'stop', 'exit', 'risk']
+export const MAX_CUSTOM_RULES = 6
+export const customRules = (rules: Rules, section: CustomSection): Condition[] => rules.custom?.[section] ?? []
+
+/** Tidies a typed symbol: upper case, and "eurusd" becomes "EUR/USD". */
+export function normalizeSymbol(raw: string): string {
+  const v = raw.trim().toUpperCase().replace(/\s+/g, '')
+  return /^[A-Z]{6}$/.test(v) ? `${v.slice(0, 3)}/${v.slice(3)}` : v
+}
 export const SESSION_HOURS: Record<Session, [number, number]> = { asia: [0, 9], london: [7, 16], new_york: [12, 21] }
 export const ZONE_OFFSETS: Record<Zone, [number, number]> = {
   'Europe/London': [0, 1], 'America/New_York': [-5, -4], 'Asia/Tokyo': [9, 9], UTC: [0, 0],
@@ -113,27 +133,9 @@ export const RISK: Record<keyof Omit<RiskPlan, 'losing_streak'>, Spec> = {
   max_currency_risk_pct: num(0.5, 5),
 }
 export const STREAK_ACTIONS = ['stop_day', 'halve_risk', 'stop_review'] as const
-export const COSTS: Record<keyof Omit<CostRow, 'placeholder'>, Spec> = {
-  spread_pips: num(0, 50),
-  commission_per_lot: num(0, 50),
-  slippage_pips: num(0, 20),
-  news_slippage_pips: num(0, 50),
-  swap_long: num(-1000, 1000),
-  swap_short: num(-1000, 1000),
-}
-
 export const DEFAULT_RISK: RiskPlan = {
   risk_pct: 0.5, daily_loss_r: 3, weekly_loss_r: 6, max_drawdown_r: 15, max_open_trades: 2,
   max_trades_per_day: 3, max_currency_risk_pct: 2, losing_streak: { losses: 3, action: 'stop_day' },
-}
-
-/** Round placeholders the trader replaces with their broker's figures. */
-export function defaultCosts(pair: string): CostRow {
-  const major = MAJORS.has(pair)
-  return {
-    spread_pips: major ? 1 : 2, commission_per_lot: 0, slippage_pips: major ? 0.3 : 1,
-    news_slippage_pips: 3, swap_long: 0, swap_short: 0, placeholder: true,
-  }
 }
 
 export function newDraft(): VersionDoc {
@@ -147,6 +149,7 @@ export function newDraft(): VersionDoc {
     stop: null,
     exit: null,
     no_trade: { news: { enabled: true, before_min: 30, after_min: 30 }, avoid_rollover: true, no_new_after_friday: '15:00', other: [] },
+    custom: { market: [], entry: [], stop: [], exit: [], risk: [] },
   }
   return { rules, risk_plan: structuredClone(DEFAULT_RISK), cost_model: {} }
 }

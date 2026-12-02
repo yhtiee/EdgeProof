@@ -8,14 +8,10 @@ from rest_framework.views import APIView
 
 from apps.discipline.models import Review
 from apps.testing.models import Trade, TradingAccount
-from apps.testing.services import quote_currency
+from apps.testing.instruments import pip_size
 from apps.testing.views import filter_trades, require_account, user_tz
 
 from .metrics import TradeRecord, compute
-
-
-def pip_size(instrument: str) -> Decimal:
-    return Decimal("0.01") if quote_currency(instrument) == "JPY" else Decimal("0.0001")
 
 
 def records_for(request) -> list[TradeRecord]:
@@ -25,7 +21,8 @@ def records_for(request) -> list[TradeRecord]:
         cost_r = 0.0
         if t.initial_risk_ccy and t.r_result is not None and not t.r_estimated:
             cost_r = float((t.fees - t.swap) / t.initial_risk_ccy)
-        stop_pips = float(abs(t.entry - t.initial_stop) / pip_size(t.instrument)) if t.initial_stop is not None else None
+        pip = pip_size(t.instrument)
+        stop_pips = float(abs(t.entry - t.initial_stop) / pip) if t.initial_stop is not None and pip else None
         out.append(
             TradeRecord(
                 r=t.r_result if t.initial_stop is not None else None,
